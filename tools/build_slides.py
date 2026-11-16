@@ -184,7 +184,7 @@ def slide_architecture(prs, n, total):
           ("API 키는 환경변수로만 받고, 로그·예외에 남기지 않습니다.", {"size": 17, "gap": 10})],
          color=INK)
     add_notes(s, "각 단계가 서로를 모르게 해서 소스나 백엔드를 바꿔도 나머지는 그대로 돈다. "
-                 "테스트 181개는 네트워크·실제 계정 없이 가짜 객체로 돌아간다.")
+                 "테스트 183개는 네트워크·실제 계정 없이 가짜 객체로 돌아간다.")
 
 
 def slide_output(prs, n, total):

@@ -2,14 +2,16 @@
 
 import argparse
 import json
+import os
 import re
 import sys
 from collections import Counter
 from datetime import date, datetime, timezone
 from pathlib import Path
+from urllib.parse import urlparse
 
 from mailbrief import evaluate
-from mailbrief.backends.llm import LLMBackend
+from mailbrief.backends.llm import LOCAL_DEFAULT_URL, LLMBackend
 from mailbrief.backends.rules import RulesBackend
 from mailbrief.models import Mail, Priority, Result
 from mailbrief.report import render_reports
@@ -102,12 +104,23 @@ def _make_backend(name: str):
     return LLMBackend(name, fallback=RulesBackend())
 
 
+def _sends_off_machine(backend: str) -> bool:
+    """이 백엔드가 메일 내용을 내 컴퓨터 밖으로 보내는가(gemini, 또는 localhost 아닌 local)."""
+    if backend == "gemini":
+        return True
+    if backend == "local":
+        url = os.environ.get("LOCAL_LLM_URL") or LOCAL_DEFAULT_URL
+        return urlparse(url).hostname not in ("localhost", "127.0.0.1", "::1")
+    return False
+
+
 def _cmd_run(args: argparse.Namespace) -> int:
-    if args.source == "gmail" and args.backend == "gemini" and not args.allow_cloud_llm:
+    if args.source == "gmail" and _sends_off_machine(args.backend) and not args.allow_cloud_llm:
         print(
-            "mailbrief: 오류: --source gmail과 --backend gemini를 함께 쓰면 메일 내용이 "
-            "외부 클라우드 API(Gemini)로 전송된다. 동의하면 --allow-cloud-llm을 붙이고, "
-            "그렇지 않으면 --backend rules 또는 local을 쓴다.",
+            "mailbrief: 오류: --source gmail과 이 백엔드를 함께 쓰면 메일 내용이 "
+            "외부(Gemini 또는 localhost가 아닌 LOCAL_LLM_URL)로 전송된다. "
+            "동의하면 --allow-cloud-llm을 붙이고, 그렇지 않으면 --backend rules 또는 "
+            "localhost의 local을 쓴다.",
             file=sys.stderr,
         )
         return 2

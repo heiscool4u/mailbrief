@@ -166,6 +166,23 @@ def test_cloud_guard_blocks_gmail_with_gemini(tmp_path, monkeypatch, capsys):
     assert not (tmp_path / "out").exists()
 
 
+def test_cloud_guard_blocks_gmail_with_remote_local_url(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("LOCAL_LLM_MODEL", "m")
+    monkeypatch.setenv("LOCAL_LLM_URL", "https://llm.example.com/v1")
+    calls = _install_fake_gmail(monkeypatch, [_fake_mail("g1", "Schedule")])
+    assert _run(tmp_path, "--source", "gmail", "--backend", "local") == 2
+    assert "--allow-cloud-llm" in capsys.readouterr().err
+    assert calls == []
+
+
+def test_cloud_guard_passes_gmail_with_localhost_local_url(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCAL_LLM_MODEL", "m")
+    monkeypatch.setenv("LOCAL_LLM_URL", "http://127.0.0.1:8000/v1")
+    calls = _install_fake_gmail(monkeypatch, [_fake_mail("g1", "Schedule")])
+    assert _run(tmp_path, "--source", "gmail", "--backend", "local") == 0
+    assert calls == ["init", ("fetch", None)]
+
+
 def test_cloud_guard_allows_with_flag(tmp_path, monkeypatch, capsys):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     calls = _install_fake_gmail(monkeypatch, [_fake_mail("g1", "Schedule")])

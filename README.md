@@ -39,7 +39,7 @@ python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 
 python -m mailbrief run          # mock 40통(미확인 36통) + 규칙 백엔드 → out/report_YYYY-MM-DD.{md,html}
-python -m pytest -q              # 테스트 (181개)
+python -m pytest -q              # 테스트 (183개)
 python -m ruff check .           # 린트
 ```
 
@@ -70,7 +70,7 @@ LOCAL_LLM_MODEL=<모델 이름> python -m mailbrief run --backend local
 1. Google Cloud 콘솔에서 OAuth 클라이언트(데스크톱 앱)를 만들고 JSON을 `credentials.json`으로 저장합니다. 스코프는 `gmail.readonly` 하나만 씁니다.
 2. `python -m mailbrief run --source gmail`을 처음 실행하면 브라우저 인증 창이 열리고 `token.json`(권한 0600)이 저장됩니다.
 3. `credentials.json`, `token.json`은 `.gitignore`에 들어 있습니다. 경로는 `GMAIL_CREDENTIALS`, `GMAIL_TOKEN`으로 바꿀 수 있습니다.
-4. 실제 메일을 클라우드 LLM으로 보내려면 `--backend gemini --allow-cloud-llm`을 직접 붙여야 합니다. 기본값(`rules`)과 `local`은 메일이 내 컴퓨터 밖으로 나가지 않습니다.
+4. 실제 메일을 클라우드 LLM으로 보내려면 `--backend gemini --allow-cloud-llm`을 직접 붙여야 합니다. 기본값(`rules`)은 메일이 내 컴퓨터 밖으로 나가지 않고, `local`도 `LOCAL_LLM_URL`이 localhost일 때만 그렇습니다. localhost가 아닌 주소를 쓰면 gmail 소스와 함께 `--allow-cloud-llm`이 있어야 실행됩니다.
 
 매일 아침 자동 실행하는 예시는 [`examples/`](examples/)의 launchd plist와 crontab에 있습니다(경로는 자리표시자).
 
@@ -121,7 +121,7 @@ LLM 코딩 에이전트에게는 먼저 계획과 태스크 분해를 맡기고,
 ```
 mailbrief/          패키지 (sources, backends, report, evaluate, CLI)
 samples/            합성 메일 mails.json(40통)과 정답 labels.json
-tests/              pytest 181개 (네트워크·실제 계정 없이 가짜 객체로)
+tests/              pytest 183개 (네트워크·실제 계정 없이 가짜 객체로)
 tools/gen_mails.py  시드 고정 샘플 생성기
 docs/               DEVLOG.md(개발 기록), eval_results.md(평가), eval/(저장본)
 examples/           launchd·cron 아침 실행 예시

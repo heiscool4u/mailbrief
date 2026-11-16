@@ -36,9 +36,9 @@ _SETUP_GUIDE = (
 def _save_token(creds: Credentials, token_path: Path) -> None:
     """토큰을 0600 권한으로 저장한다."""
     fd = os.open(token_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(fd, 0o600)  # 기존 파일이 느슨한 권한이어도 내용을 쓰기 전에 조인다
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(creds.to_json())
-    os.chmod(token_path, 0o600)
 
 
 def _run_flow(credentials_path: Path) -> Credentials:

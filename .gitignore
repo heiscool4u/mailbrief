@@ -2,6 +2,9 @@ credentials.json
 client_secret*.json
 token.json
 .env
+.env.*
+!.env.example
+*token*.json
 out/
 .venv/
 __pycache__/
