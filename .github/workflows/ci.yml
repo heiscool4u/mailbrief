@@ -32,6 +32,10 @@ jobs:
         run: python -m mailbrief run --out out
       - name: Check reports exist
         run: ls out/report_*.md out/report_*.html
+      - name: Eval smoke (rules backend, synthetic data)
+        run: python -m mailbrief eval --backend rules --out out/eval_rules.md
+      - name: Eval from saved LLM predictions (no key, no network)
+        run: python -m mailbrief eval --from-saved docs/eval/local_2026-11-16.json --out out/eval_local.md
       - name: Upload reports
         uses: actions/upload-artifact@v4
         with:
