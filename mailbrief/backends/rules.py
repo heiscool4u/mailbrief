@@ -29,9 +29,11 @@ _TIME = re.compile(
 )
 _POST_KEYWORD = re.compile(r"[^\d]{0,12}?(?:전까지|까지|마감|기한|due|deadline)", re.IGNORECASE)
 # "by"는 "sent by Alex on …" 오인을 막으려고 날짜 바로 앞에 붙은 경우만 인정한다.
+# 시각은 지운 뒤 보므로 "by 5 PM on Friday, Nov 20"처럼 사이에 on·요일이 끼는 것까지 허용한다.
 _PRE_KEYWORD = re.compile(
     r"(?:(?:마감|기한|\bdue\b|\bdeadline\b|no later than)[^\d]{0,12}"
-    r"|\bby\s+(?:the\s+)?(?:end\s+of\s+(?:the\s+)?(?:day\s+)?)?)$",
+    r"|\bby[\s,]+(?:the\s+)?(?:end\s+of\s+(?:the\s+)?(?:day\s+)?)?)"
+    rf"(?:on[\s,]+)?(?:(?:{_EN_WEEKDAY_RE})[\s,]+)?$",
     re.IGNORECASE,
 )
 _SENTENCE_END = re.compile(r"[.!?\n]")
@@ -130,7 +132,11 @@ _PATTERNS: tuple[tuple[re.Pattern, Callable[[re.Match, date], date]], ...] = (
     (re.compile(r"(이번|다음|담)\s*주\s*([월화수목금토일])요일"), _ko_week),
     (re.compile(rf"\b(this|next)\s+({_EN_WEEKDAY_RE})\b", re.IGNORECASE), _en_week),
     (re.compile(r"(?<![가-힣])([월화수목금토일])요일"), _ko_weekday),
-    (re.compile(rf"\b({_EN_WEEKDAY_RE})\b", re.IGNORECASE), _en_weekday),
+    # "Monday, December 7"처럼 바로 뒤에 날짜가 붙은 요일은 그 날짜에 맡긴다.
+    (
+        re.compile(rf"\b({_EN_WEEKDAY_RE})\b(?![\s,]+(?:(?:{_MONTH_RE})\.?\s+)?\d)", re.IGNORECASE),
+        _en_weekday,
+    ),
     (re.compile(r"(오늘|내일|모레)"), _relative),
     (re.compile(r"\b(today|tonight|tomorrow)\b", re.IGNORECASE), _relative),
     (re.compile(r"(?<![\d/])(\d{1,2})일"), _day_only),
@@ -191,7 +197,7 @@ _PROMO = re.compile(
 _CRITICAL = re.compile(
     r"장애|서비스\s*중단(?!\s*예정)|결제\s*(?:실패|오류|거절)|결제가\s*(?:실패|거절)|미납|연체"
     r"|비정상\s*로그인|새로운\s*로그인|로그인\s*시도|비밀번호\s*(?:변경|재설정)|계정\s*(?:잠금|정지)"
-    r"|빌드\s*실패|payment\s+(?:failed|declined)|failed\s+payment|past\s+due|overdue|outage"
+    r"|빌드\s*실패|실패|오류\s*발생|\bfail(?:ed|ure)\b|payment\s+(?:failed|declined)|failed\s+payment|past\s+due|overdue|outage"
     r"|service\s+(?:interruption|disruption)|account\s+(?:suspended|locked)"
     r"|(?:unusual|suspicious|new)\s+sign-?in|security\s+alert|build\s+failed",
     re.IGNORECASE,
@@ -199,16 +205,24 @@ _CRITICAL = re.compile(
 _MAINTENANCE = re.compile(r"정기\s*점검|점검\s*안내|중단\s*예정|scheduled\s+maintenance", re.I)
 _NO_ACTION = re.compile(
     r"no\s+action\s+(?:is\s+)?(?:required|needed)|별도(?:의)?\s*조치\s*없이"
-    r"|조치(?:가|는)?\s*필요\s*(?:하지\s*않|없)",
+    r"|조치(?:가|는)?\s*필요\s*(?:하지\s*않|없)"
+    r"|(?:회신|답장|답변)(?:은|는|이|가)?\s*(?:필요\s*(?:하지\s*않|없)|하지\s*않으셔도|안\s*하셔도)"
+    r"|no\s+(?:reply|response)\s+(?:is\s+)?(?:needed|required|necessary)"
+    r"|(?:do\s+not|don't)\s+need\s+to\s+(?:reply|respond)",
     re.IGNORECASE,
 )
 _ACTION = re.compile(
     r"회신|답장|답변|제출|확인\s*부탁|확인해\s*주|확인\s*바랍|검토\s*부탁|검토해\s*주|결제|서명"
     r"|알려\s*주|참석\s*여부|부탁드립|요청드립|please\s+(?:reply|respond|confirm|review|sign|submit)"
     r"|let\s+me\s+know|\bsubmit|\bconfirm|action\s+required|\brsvp\b|get\s+back\s+to\s+me"
-    r"|reply\s+by|respond\s+by|could\s+you|can\s+you|would\s+you",
+    r"|reply\s+by|respond\s+by|could\s+you|can\s+you|would\s+you"
+    r"|주실\s*수\s*있|가능하(?:신가요|실까요|신지)|가능할까요|괜찮(?:을까요|으신가요|으실까요|은지)"
+    r"|의견\s*(?:주세요|주시|부탁)|여쭤|여쭙",
     re.IGNORECASE,
 )
+_QUESTION = re.compile(r"\?(?=\s|$)")
+# 회신이 아니라 행동(제출·결제·서명)만 요구하는 표현. 이것뿐이면 회신 초안을 만들지 않는다.
+_ACTION_ONLY = re.compile(r"제출|결제|서명|submit|sign", re.IGNORECASE)
 _URGENT = re.compile(r"긴급|급히|급합니다|시급|asap|urgent|immediately|오늘\s*중", re.IGNORECASE)
 _TITLE = re.compile(
     r"교수|prof\.?|professor|팀장|부장|과장|차장|실장|본부장|담당자|매니저|manager|director|dean",
@@ -227,7 +241,36 @@ def _has_title(mail: Mail) -> bool:
 
 
 def _wants_action(text: str) -> bool:
-    return bool(_ACTION.search(text)) and not _NO_ACTION.search(text)
+    return bool(_ACTION.search(text) or _QUESTION.search(text)) and not _NO_ACTION.search(text)
+
+
+def _wants_reply(text: str) -> bool:
+    """조치 요구 중 회신을 기대하는 것(질문, 회신·확인 요청)이 있는지. 제출·결제만이면 False."""
+    if _NO_ACTION.search(text):
+        return False
+    asks = (m.group() for m in _ACTION.finditer(text))
+    return bool(_QUESTION.search(text)) or any(not _ACTION_ONLY.search(a) for a in asks)
+
+
+_TIME_ONLY = re.compile(
+    r"(?:(?:오전|오후|저녁|밤|낮|새벽)\s*)?\d{1,2}\s*시(?:\s*\d{1,2}\s*분|\s*반)?\s*(?:전)?까지"
+    r"|(?:정오|자정)\s*(?:전)?까지"
+)
+
+
+def _time_only_deadline(text: str, ref: date) -> str | None:
+    """날짜 없이 시각만 적은 요청 기한('오후 3시까지 보내 줄래?')은 수신일 당일 마감으로 본다.
+
+    같은 문장에 요청(조치 요구·질문)이 있을 때만 인정하고, '~부터 …까지' 범위의 끝은 뺀다.
+    """
+    for m in _TIME_ONLY.finditer(text):
+        if _RANGE_START.search(text[max(0, m.start() - 8) : m.start()]):
+            continue
+        start = max(text.rfind(c, 0, m.start()) for c in ".!?\n") + 1
+        ends = [i for i in (text.find(c, m.end()) for c in ".!?\n") if i != -1]
+        if _wants_action(text[start : min(ends) + 1 if ends else len(text)]):
+            return ref.isoformat()
+    return None
 
 
 def _priority(mail: Mail, text: str, days_left: int | None) -> Priority:
@@ -352,14 +395,14 @@ class RulesBackend:
     def analyze(self, mail: Mail) -> Result:
         ref = datetime.fromisoformat(mail.received_at).date()
         text = f"{mail.subject}\n{mail.body}"
-        iso = extract_deadline(text, ref)
+        iso = extract_deadline(text, ref) or _time_only_deadline(text, ref)
         deadline = date.fromisoformat(iso) if iso else None
         days_left = (deadline - ref).days if deadline else None
         priority = _priority(mail, text, days_left)
         needs_reply = (
             priority is not Priority.LOW
             and not _is_auto(mail)
-            and _wants_action(text)
+            and _wants_reply(text)
         )
         return Result(
             mail_id=mail.id,

@@ -345,3 +345,108 @@ def test_summary_falls_back_to_subject_without_body_sentence() -> None:
     assert analyze(make_mail("Weekly sync", "Hi Sam,\n\nThanks,\nJordan")).summary == "Weekly sync"
     long_thanks = "Thank you for the quick update. Could you share the final numbers?"
     assert analyze(make_mail("Numbers", long_thanks)).summary.startswith("Could you share")
+
+
+# --- v2 보정 회귀 테스트(T8 후속). 문장은 모두 새로 지어낸 가상 예시다. ---
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Please return the budget sheet by 3:30 PM on Thursday, November 19.", "2026-11-19"),
+        ("Kindly send the slides by noon, Friday Nov 20.", "2026-11-20"),
+        ("Please RSVP by 9 a.m. on Monday, December 7, 2026.", "2026-12-07"),
+    ],
+)
+def test_v2_by_time_weekday_date(text: str, expected: str) -> None:
+    assert extract_deadline(text, REF) == expected
+
+
+def test_v2_by_time_still_rejects_sender_phrase() -> None:
+    assert extract_deadline("The memo was written by Alex on Nov 18 last year.", REF) is None
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "오후 4시까지 회의록 초안을 공유해 줄 수 있어?",
+        "저녁 7시 반까지 출석부 사진을 제출해 주세요.",
+        "자정 전까지 수정본 올려 주실 수 있나요?",
+    ],
+)
+def test_v2_time_only_request_is_same_day(body: str) -> None:
+    result = analyze(make_mail("자료 요청", body))
+    assert result.deadline == "2026-11-16"
+    assert result.priority is Priority.HIGH
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "도서관 열람실은 평일 오후 10시까지 운영합니다.",
+        "워크숍은 오후 1시부터 5시까지 진행됩니다. 참석해 주세요.",
+    ],
+)
+def test_v2_time_only_needs_request_and_not_range_end(body: str) -> None:
+    assert analyze(make_mail("안내", body)).deadline is None
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "회의실이 3층으로 바뀌었습니다. 따로 답장은 필요 없습니다.",
+        "출장 일정표를 첨부합니다. 회신하지 않으셔도 됩니다.",
+        "Attached is the updated seating chart. No reply needed.",
+        "Here are the minutes. You don't need to respond to this.",
+    ],
+)
+def test_v2_no_reply_needed_negation(body: str) -> None:
+    result = analyze(make_mail("공지", body))
+    assert result.reply_draft is None
+    assert result.priority is Priority.LOW
+
+
+@pytest.mark.parametrize(
+    ("sender", "body"),
+    [
+        ("alerts@monitor.example.net", "Nightly backup job failed. Please check by today."),
+        ("noreply@ci.example.net", "배포 작업이 실패했습니다. 오늘 6시까지 확인해 주세요."),
+        ("notify@db.example.net", "Replication failure detected on replica-2. Fix due today."),
+    ],
+)
+def test_v2_failure_alert_is_action(sender: str, body: str) -> None:
+    result = analyze(make_mail("Job report", body, sender=sender, sender_name=""))
+    assert result.priority is Priority.HIGH
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "다음 주 발표를 저 대신 맡아 주실 수 있는지 궁금합니다.",
+        "목요일 오전 실험실 청소 당번을 바꿔도 괜찮을까요",
+        "Do you know where the spare projector cable is kept?",
+    ],
+)
+def test_v2_question_form_request_gets_reply(body: str) -> None:
+    result = analyze(make_mail("문의", body))
+    assert result.priority is Priority.MEDIUM
+    assert result.reply_draft is not None
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "등록금 분할 납부분을 2026-11-25까지 결제해 주시기 바랍니다.",
+        "연구 윤리 서약서를 2026-11-27까지 시스템에 제출해 주세요.",
+        "Please submit your timesheet by Nov 27 through the portal.",
+    ],
+)
+def test_v2_action_only_mail_has_no_draft(body: str) -> None:
+    result = analyze(make_mail("처리 요청", body))
+    assert result.priority is Priority.MEDIUM
+    assert result.reply_draft is None
+
+
+def test_v2_action_plus_reply_request_keeps_draft() -> None:
+    body = "보고서를 2026-11-27까지 제출해 주시고, 발표 가능 여부도 회신 부탁드립니다."
+    assert analyze(make_mail("처리 요청", body)).reply_draft is not None
