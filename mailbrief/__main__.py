@@ -1,18 +1,22 @@
 """명령행 진입점: python -m mailbrief {run,eval}."""
 
 import argparse
+import json
 import re
 import sys
 from collections import Counter
 from datetime import date, datetime, timezone
+from pathlib import Path
 
+from mailbrief import evaluate
 from mailbrief.backends.llm import LLMBackend
 from mailbrief.backends.rules import RulesBackend
 from mailbrief.models import Mail, Priority, Result
 from mailbrief.report import render_reports
-from mailbrief.sources.mock import MockSource
+from mailbrief.sources.mock import DEFAULT_PATH, MockSource
 
 _DATE_FORMAT = re.compile(r"\d{4}-\d{2}-\d{2}")
+DEFAULT_LABELS = DEFAULT_PATH.with_name("labels.json")
 SOURCE_LABELS = {"mock": "mock(합성 데이터)", "gmail": "Gmail(읽기 전용)"}
 
 
@@ -43,7 +47,13 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Gmail 메일 내용을 외부 클라우드 LLM(gemini)으로 보내는 것을 허용한다",
     )
-    sub.add_parser("eval", help="분류 결과를 정답과 비교해 평가한다")
+    ev = sub.add_parser("eval", help="분류 결과를 정답과 비교해 평가한다(합성 데이터)")
+    ev.add_argument("--backend", choices=["rules", "gemini", "local"], default="rules")
+    ev.add_argument("--mock-file", metavar="PATH", help="평가할 메일 JSON 경로")
+    ev.add_argument("--labels", metavar="PATH", help="정답 JSON 경로")
+    ev.add_argument("--save", metavar="PATH", help="예측 레코드를 JSON으로 저장")
+    ev.add_argument("--from-saved", metavar="PATH", help="저장본에서 지표만 재계산(호출 없음)")
+    ev.add_argument("--out", metavar="FILE", help="마크다운 리포트를 파일로 저장")
     return parser
 
 
@@ -135,16 +145,48 @@ def _cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_eval(args: argparse.Namespace) -> int:
+    source = MockSource(args.mock_file)
+    mails = source.fetch_unread()  # 형식 검증을 겸한다
+    all_ids = {item["id"] for item in json.loads(source.path.read_text(encoding="utf-8"))}
+    labels = evaluate.load_labels(args.labels or DEFAULT_LABELS, all_ids)
+    if args.from_saved:
+        saved = evaluate.load_saved(args.from_saved)
+    else:
+        backend = _make_backend(args.backend)
+        records = [evaluate.to_record(backend.analyze(mail)) for mail in mails]
+        saved = evaluate.build_saved(
+            date.today().isoformat(),
+            args.backend,
+            getattr(backend, "model", None),
+            records,
+            getattr(backend, "last_errors", {}),
+        )
+    unread_ids = {m.id for m in mails}
+    predicted = {r["mail_id"] for r in saved["predictions"]}
+    if predicted != unread_ids:
+        raise ValueError(
+            f"예측 대상이 미확인 메일과 다르다 ({len(predicted)}통 대 {len(unread_ids)}통)"
+        )
+    metrics = evaluate.evaluate(labels, saved["predictions"], saved["backend"])
+    report = evaluate.render_markdown(metrics, saved, {m.id: m.subject for m in mails})
+    if args.save:
+        evaluate.save(args.save, saved)
+    if args.out:
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(report, encoding="utf-8")
+    print(report, end="")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    if args.command == "run":
-        try:
-            return _cmd_run(args)
-        except (OSError, ValueError) as exc:
-            print(f"mailbrief: 오류: {exc}", file=sys.stderr)
-            return 1
-    print(f"{args.command}: 아직 구현되지 않음")
-    return 2
+    handler = _cmd_run if args.command == "run" else _cmd_eval
+    try:
+        return handler(args)
+    except (OSError, ValueError) as exc:
+        print(f"mailbrief: 오류: {exc}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

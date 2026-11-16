@@ -1,0 +1,261 @@
+{
+  "date": "2026-11-16",
+  "backend": "rules",
+  "model": null,
+  "data": "synthetic",
+  "predictions": [
+    {
+      "mail_id": "m001",
+      "priority": "HIGH",
+      "deadline": "2026-11-17",
+      "has_reply_draft": true,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m002",
+      "priority": "MEDIUM",
+      "deadline": "2026-11-20",
+      "has_reply_draft": true,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m004",
+      "priority": "HIGH",
+      "deadline": "2026-11-16",
+      "has_reply_draft": true,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m006",
+      "priority": "MEDIUM",
+      "deadline": "2026-11-18",
+      "has_reply_draft": true,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m007",
+      "priority": "MEDIUM",
+      "deadline": "2026-11-18",
+      "has_reply_draft": true,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m008",
+      "priority": "LOW",
+      "deadline": null,
+      "has_reply_draft": false,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m009",
+      "priority": "MEDIUM",
+      "deadline": null,
+      "has_reply_draft": true,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m010",
+      "priority": "MEDIUM",
+      "deadline": null,
+      "has_reply_draft": false,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m011",
+      "priority": "MEDIUM",
+      "deadline": null,
+      "has_reply_draft": true,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m012",
+      "priority": "LOW",
+      "deadline": null,
+      "has_reply_draft": false,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m014",
+      "priority": "LOW",
+      "deadline": null,
+      "has_reply_draft": false,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m015",
+      "priority": "LOW",
+      "deadline": "2026-11-20",
+      "has_reply_draft": false,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m016",
+      "priority": "LOW",
+      "deadline": null,
+      "has_reply_draft": false,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m017",
+      "priority": "HIGH",
+      "deadline": "2026-11-17",
+      "has_reply_draft": true,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m018",
+      "priority": "LOW",
+      "deadline": null,
+      "has_reply_draft": false,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m019",
+      "priority": "HIGH",
+      "deadline": "2026-11-18",
+      "has_reply_draft": true,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m020",
+      "priority": "MEDIUM",
+      "deadline": null,
+      "has_reply_draft": true,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m021",
+      "priority": "LOW",
+      "deadline": null,
+      "has_reply_draft": false,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m022",
+      "priority": "LOW",
+      "deadline": null,
+      "has_reply_draft": false,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m023",
+      "priority": "LOW",
+      "deadline": null,
+      "has_reply_draft": false,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m024",
+      "priority": "HIGH",
+      "deadline": "2026-11-18",
+      "has_reply_draft": true,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m025",
+      "priority": "MEDIUM",
+      "deadline": null,
+      "has_reply_draft": true,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m026",
+      "priority": "LOW",
+      "deadline": null,
+      "has_reply_draft": false,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m027",
+      "priority": "LOW",
+      "deadline": null,
+      "has_reply_draft": false,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m028",
+      "priority": "MEDIUM",
+      "deadline": null,
+      "has_reply_draft": true,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m029",
+      "priority": "LOW",
+      "deadline": null,
+      "has_reply_draft": false,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m030",
+      "priority": "MEDIUM",
+      "deadline": null,
+      "has_reply_draft": true,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m031",
+      "priority": "LOW",
+      "deadline": null,
+      "has_reply_draft": false,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m032",
+      "priority": "HIGH",
+      "deadline": "2026-11-17",
+      "has_reply_draft": true,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m033",
+      "priority": "LOW",
+      "deadline": null,
+      "has_reply_draft": false,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m034",
+      "priority": "LOW",
+      "deadline": null,
+      "has_reply_draft": false,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m035",
+      "priority": "HIGH",
+      "deadline": "2026-11-17",
+      "has_reply_draft": true,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m037",
+      "priority": "LOW",
+      "deadline": null,
+      "has_reply_draft": false,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m038",
+      "priority": "LOW",
+      "deadline": null,
+      "has_reply_draft": false,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m039",
+      "priority": "MEDIUM",
+      "deadline": "2026-11-20",
+      "has_reply_draft": true,
+      "backend": "rules"
+    },
+    {
+      "mail_id": "m040",
+      "priority": "LOW",
+      "deadline": "2026-11-16",
+      "has_reply_draft": false,
+      "backend": "rules"
+    }
+  ],
+  "fallback_reasons": {}
+}

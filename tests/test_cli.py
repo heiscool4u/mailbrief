@@ -230,11 +230,6 @@ def test_same_input_same_files(tmp_path):
         assert x.read_bytes() == y.read_bytes()
 
 
-def test_eval_placeholder_unchanged(capsys):
-    assert main(["eval"]) == 2
-    assert "아직 구현되지 않음" in capsys.readouterr().out
-
-
 def test_gen_subcommand_removed():
     with pytest.raises(SystemExit) as info:
         main(["gen"])
