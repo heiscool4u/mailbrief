@@ -92,9 +92,9 @@ add("h_senior_slides", "ko", "HIGH", "2026-11-16", True,
 add("h_bill_due", "ko", "HIGH", "2026-11-17", False,
     ("org", "Cloud Provider Inc. 청구팀", "billing@cloudprovider.example.com"),
     ["11월 청구서 납부 안내"],
-    "안녕하세요, 고객님.\n\n11월 이용분 청구서가 발행되었습니다.\n\n- 청구 금액: {amt}원\n"
-    "- 납부 기한: 2026-11-17\n- 결제 수단: 등록된 카드\n\n등록 카드의 한도 초과 또는 유효기간 "
-    "만료로 자동 결제가 이루어지지 않은 경우, 납부 기한까지 결제 수단을 확인해 주시기 바랍니다. "
+    "안녕하세요, 고객님.\n\n11월 이용분 청구서의 자동 결제가 승인되지 않았습니다.\n\n- 청구 금액: {amt}원\n"
+    "- 납부 기한: 2026-11-17\n- 결제 수단: 등록된 카드 (한도 초과 또는 유효기간 만료)\n\n"
+    "납부 기한까지 결제 수단을 변경하거나 다시 결제해 주시기 바랍니다. "
     "기한 내 납부되지 않으면 11월 18일부터 일부 서비스 이용이 제한될 수 있습니다.\n\n"
     "감사합니다.\nCloud Provider Inc. 청구팀",
     x={"amt": ["38,400", "52,900", "127,000"]}, tags=["b", "c:ISO"])
@@ -139,7 +139,7 @@ add("h_camera_ready", "ko", "HIGH", "2026-11-17", False,
 add("m_prof_meeting", "ko", "MEDIUM", "2026-11-20", True,
     ("person", "univ.example.org", "{p} 교수"),
     ["다음 면담 일정 문의"],
-    "안녕하세요, {p}입니다.\n\n다음 개별 면담을 이번 주 목요일이나 금요일 오후로 잡으려고 합니다. "
+    "안녕하세요, {p}입니다.\n\n다음 개별 면담을 다음 주 화요일이나 수요일 오후로 잡으려고 합니다. "
     "가능한 시간대를 이번 주 금요일까지 알려 주세요. 연구 진행 상황과 학위논문 일정을 "
     "함께 이야기하면 좋겠습니다.\n\n{p} 드림", tags=["c:이번 주 금요일"])
 
@@ -177,9 +177,9 @@ add("m_reviewer_request", "ko", "MEDIUM", "2026-11-18", True,
 add("m_project_topic", "ko", "MEDIUM", "2026-11-18", True,
     ("person", "univ.example.org", "{p} 교수"),
     ["[{course}] 기말 프로젝트 주제 등록"],
-    "{course} 수강생 여러분께,\n\n기말 프로젝트 주제는 11월 18일 오후 5시까지 학과 시스템에 "
-    "등록해 주세요. 주제가 정해지지 않았거나 범위가 걱정되는 분은 이 메일로 간단한 개요를 보내 "
-    "주세요. 확인하고 의견을 드리겠습니다.\n\n{p}",
+    "{course} 수강생 여러분께,\n\n기말 프로젝트 주제는 학과 시스템에 등록하기 전에 저의 확인을 받아야 "
+    "합니다. 주제와 한 줄 개요를 11월 18일 오후 5시까지 이 메일로 보내 주세요. 확인한 뒤 "
+    "등록해도 되는지 답장으로 알려 드리겠습니다.\n\n{p}",
     x={"course": ["데이터마이닝 특론", "기계학습 응용", "소프트웨어 공학 특론"]}, tags=["c:한글 날짜"])
 
 add("m_study_place", "ko", "MEDIUM", None, True,
@@ -255,11 +255,11 @@ add("l_ad_urgent_ko", "ko", "LOW", None, False,
     "수신거부를 눌러 주세요.", x={"n": ["20", "30", "50"]}, window="today", tags=["a"])
 
 add("l_ad_lastchance_en", "en", "LOW", None, False,
-    ("org", "Sunny Market", "deals@sunnymarket.example.com"),
+    ("org", "Online Shop", "deals@onlineshop.example.com"),
     ["Last chance: early access ends tonight"],
     "Hi there,\n\nYour early access to our winter sale ends tonight at midnight. Don't miss out on up to "
     "60% off coats, boots and home essentials. Act now before everything sells out!\n\n"
-    "You are receiving this email because you subscribed to Sunny Market updates. Unsubscribe anytime.",
+    "You are receiving this email because you subscribed to Online Shop updates. Unsubscribe anytime.",
     window="today", tags=["a"])
 
 add("l_webinar_ko", "ko", "LOW", None, False,
@@ -271,12 +271,12 @@ add("l_webinar_ko", "ko", "LOW", None, False,
     "※ 본 메일은 구독자에게 발송되는 뉴스레터입니다.", tags=["a"])
 
 add("l_trial_en", "en", "LOW", None, False,
-    ("org", "Notes Plus", "no-reply@notesplus.example.com"),
+    ("org", "Notes App Team", "no-reply@notesapp.example.com"),
     ["URGENT: Your free trial ends today"],
-    "Your free trial of Notes Plus Premium ends today. Upgrade now to keep unlimited notebooks, "
+    "Your free trial of Notes App Premium ends today. Upgrade now to keep unlimited notebooks, "
     "offline sync and priority support. This offer expires today, so don't wait.\n\n"
     "If you do nothing, your account will switch to the free plan automatically.\n\n"
-    "Notes Plus Team", window="today", tags=["a"])
+    "Notes App Team", window="today", tags=["a"])
 
 add("l_fyi_schedule_ko", "ko", "LOW", None, False,
     ("org", "연구실 행정", "admin@lab.example.org"),
@@ -293,14 +293,14 @@ add("l_fyi_notes_en", "en", "LOW", None, False,
     tags=["d"])
 
 add("l_ship_start_ko", "ko", "LOW", None, False,
-    ("org", "Quick Parcel", "notify@quickparcel.example.net"),
+    ("org", "Parcel Delivery Service", "notify@parcel.example.net"),
     ["[배송 시작] 주문하신 상품이 출발했습니다"],
     "고객님의 상품이 배송 중입니다.\n\n- 운송장 번호: {trk}\n- 배송 예정: 11월 17일\n- 수령 장소: 문 앞\n\n"
     "배송 현황은 앱에서 확인할 수 있습니다. 본 메일은 발신 전용입니다.",
     x={"trk": ["5821 3390 4417", "5821 3391 0285", "5821 3392 7746"]})
 
 add("l_ship_done_en", "en", "LOW", None, False,
-    ("org", "Quick Parcel", "notify@quickparcel.example.net"),
+    ("org", "Parcel Delivery Service", "notify@parcel.example.net"),
     ["Your package was delivered"],
     "Your package (tracking no. {trk}) was delivered on November 15 at 14:32 and left at the front "
     "door. You can see the delivery photo in the app.\n\nThis is an automated message. Please do not reply.",
@@ -328,16 +328,16 @@ add("l_dept_news_ko", "ko", "LOW", None, False,
     "수신을 원하지 않으시면 회신 대신 하단의 수신거부를 눌러 주세요.", unread=False)
 
 add("l_digest_en", "en", "LOW", None, False,
-    ("org", "Daily Digest", "hello@dailydigest.example.com"),
+    ("org", "Weekly Newsletter", "hello@newsletter.example.com"),
     ["This week's top reads"],
     "Good morning,\n\nHere are this week's most-read stories:\n\n1. Why small teams ship faster\n"
     "2. A beginner's guide to reading research papers\n3. Ten keyboard shortcuts worth learning\n\n"
-    "You're receiving this because you subscribed to Daily Digest. Unsubscribe anytime.")
+    "You're receiving this because you subscribed to the Weekly Newsletter. Unsubscribe anytime.")
 
 add("l_ad_new_ko", "ko", "LOW", None, False,
-    ("org", "모아몰", "hello@moamall.example.com"),
+    ("org", "온라인 쇼핑몰", "hello@shop.example.com"),
     ["겨울 신상 입고! 회원님을 위한 추천"],
-    "안녕하세요, 모아몰입니다.\n\n새로 들어온 겨울 신상품을 소개해 드립니다. 최근 본 상품과 비슷한 "
+    "안녕하세요, 온라인 쇼핑몰입니다.\n\n새로 들어온 겨울 신상품을 소개해 드립니다. 최근 본 상품과 비슷한 "
     "스타일을 모았어요.\n\n- 기모 후드 집업\n- 울 블렌드 머플러\n- 방수 러닝화\n\n"
     "※ 광고성 정보 수신에 동의하신 분께 발송되었습니다.")
 
@@ -349,9 +349,9 @@ add("l_usage_en", "en", "LOW", None, False,
     "is required.\n\nCloud Provider Inc.", x={"amt": ["18.40", "23.75", "31.20"]})
 
 add("l_sub_renewed_ko", "ko", "LOW", None, False,
-    ("org", "스트림온 구독 안내", "billing@streamon.example.com"),
+    ("org", "스트리밍 서비스 구독 안내", "billing@streaming.example.com"),
     ["구독이 자동 갱신되었습니다"],
-    "스트림온 월간 이용권이 갱신되었습니다.\n\n- 결제 금액: {amt}원\n- 다음 결제일: 12월 15일\n\n"
+    "월간 이용권이 갱신되었습니다.\n\n- 결제 금액: {amt}원\n- 다음 결제일: 12월 15일\n\n"
     "해지하시려면 설정 > 구독 관리에서 변경하실 수 있습니다. 본 메일은 발신 전용입니다.",
     x={"amt": ["9,900", "11,900", "13,500"]})
 
@@ -377,7 +377,7 @@ def build(seed):
             ctx["p"] = name
         else:
             sender_name, sender = kind[1], kind[2]
-        q = rng.choice(NAMES[lang])[0]
+        q = rng.choice([n for n, _ in NAMES[lang] if n != ctx.get("p")])
         ctx["q"] = q
         subject = rng.choice(s["subjects"]).format(**ctx)
         start, end = WINDOWS[s["window"]]

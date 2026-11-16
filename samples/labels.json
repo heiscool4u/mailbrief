@@ -2,21 +2,21 @@
   "m001": {
     "priority": "HIGH",
     "deadline": "2026-11-17",
-    "needs_reply": true
-  },
-  "m002": {
-    "priority": "LOW",
-    "deadline": null,
     "needs_reply": false
   },
+  "m002": {
+    "priority": "MEDIUM",
+    "deadline": "2026-11-20",
+    "needs_reply": true
+  },
   "m003": {
-    "priority": "HIGH",
-    "deadline": "2026-11-17",
+    "priority": "LOW",
+    "deadline": null,
     "needs_reply": false
   },
   "m004": {
-    "priority": "LOW",
-    "deadline": null,
+    "priority": "HIGH",
+    "deadline": "2026-11-16",
     "needs_reply": false
   },
   "m005": {
@@ -25,14 +25,14 @@
     "needs_reply": false
   },
   "m006": {
-    "priority": "LOW",
-    "deadline": null,
-    "needs_reply": false
+    "priority": "MEDIUM",
+    "deadline": "2026-11-18",
+    "needs_reply": true
   },
   "m007": {
-    "priority": "LOW",
-    "deadline": null,
-    "needs_reply": false
+    "priority": "MEDIUM",
+    "deadline": "2026-11-18",
+    "needs_reply": true
   },
   "m008": {
     "priority": "MEDIUM",
@@ -41,7 +41,7 @@
   },
   "m009": {
     "priority": "MEDIUM",
-    "deadline": "2026-11-18",
+    "deadline": null,
     "needs_reply": true
   },
   "m010": {
@@ -55,18 +55,18 @@
     "needs_reply": true
   },
   "m012": {
-    "priority": "HIGH",
-    "deadline": "2026-11-17",
-    "needs_reply": true
+    "priority": "LOW",
+    "deadline": null,
+    "needs_reply": false
   },
   "m013": {
     "priority": "HIGH",
-    "deadline": "2026-11-17",
+    "deadline": "2026-11-16",
     "needs_reply": false
   },
   "m014": {
-    "priority": "HIGH",
-    "deadline": "2026-11-17",
+    "priority": "LOW",
+    "deadline": null,
     "needs_reply": false
   },
   "m015": {
@@ -80,8 +80,8 @@
     "needs_reply": false
   },
   "m017": {
-    "priority": "LOW",
-    "deadline": null,
+    "priority": "HIGH",
+    "deadline": "2026-11-17",
     "needs_reply": false
   },
   "m018": {
@@ -90,18 +90,18 @@
     "needs_reply": false
   },
   "m019": {
-    "priority": "LOW",
-    "deadline": null,
-    "needs_reply": false
+    "priority": "MEDIUM",
+    "deadline": "2026-11-18",
+    "needs_reply": true
   },
   "m020": {
-    "priority": "LOW",
-    "deadline": null,
-    "needs_reply": false
+    "priority": "HIGH",
+    "deadline": "2026-11-17",
+    "needs_reply": true
   },
   "m021": {
-    "priority": "HIGH",
-    "deadline": "2026-11-16",
+    "priority": "LOW",
+    "deadline": null,
     "needs_reply": false
   },
   "m022": {
@@ -110,24 +110,24 @@
     "needs_reply": false
   },
   "m023": {
-    "priority": "MEDIUM",
+    "priority": "LOW",
     "deadline": null,
-    "needs_reply": true
+    "needs_reply": false
   },
   "m024": {
+    "priority": "MEDIUM",
+    "deadline": "2026-11-18",
+    "needs_reply": true
+  },
+  "m025": {
+    "priority": "LOW",
+    "deadline": null,
+    "needs_reply": false
+  },
+  "m026": {
     "priority": "HIGH",
     "deadline": "2026-11-17",
     "needs_reply": false
-  },
-  "m025": {
-    "priority": "MEDIUM",
-    "deadline": "2026-11-20",
-    "needs_reply": true
-  },
-  "m026": {
-    "priority": "MEDIUM",
-    "deadline": null,
-    "needs_reply": true
   },
   "m027": {
     "priority": "LOW",
@@ -136,17 +136,17 @@
   },
   "m028": {
     "priority": "MEDIUM",
-    "deadline": "2026-11-20",
+    "deadline": null,
     "needs_reply": true
   },
   "m029": {
     "priority": "MEDIUM",
-    "deadline": "2026-11-18",
+    "deadline": null,
     "needs_reply": true
   },
   "m030": {
-    "priority": "MEDIUM",
-    "deadline": "2026-11-18",
+    "priority": "HIGH",
+    "deadline": "2026-11-16",
     "needs_reply": true
   },
   "m031": {
@@ -155,14 +155,14 @@
     "needs_reply": true
   },
   "m032": {
-    "priority": "LOW",
-    "deadline": null,
+    "priority": "HIGH",
+    "deadline": "2026-11-17",
     "needs_reply": false
   },
   "m033": {
-    "priority": "MEDIUM",
+    "priority": "LOW",
     "deadline": null,
-    "needs_reply": true
+    "needs_reply": false
   },
   "m034": {
     "priority": "MEDIUM",
@@ -170,28 +170,28 @@
     "needs_reply": true
   },
   "m035": {
+    "priority": "HIGH",
+    "deadline": "2026-11-17",
+    "needs_reply": true
+  },
+  "m036": {
+    "priority": "MEDIUM",
+    "deadline": null,
+    "needs_reply": true
+  },
+  "m037": {
     "priority": "LOW",
     "deadline": null,
     "needs_reply": false
   },
-  "m036": {
-    "priority": "HIGH",
-    "deadline": "2026-11-16",
-    "needs_reply": true
-  },
-  "m037": {
-    "priority": "HIGH",
-    "deadline": "2026-11-16",
-    "needs_reply": false
-  },
   "m038": {
-    "priority": "MEDIUM",
-    "deadline": "2026-11-18",
-    "needs_reply": true
+    "priority": "LOW",
+    "deadline": null,
+    "needs_reply": false
   },
   "m039": {
     "priority": "MEDIUM",
-    "deadline": null,
+    "deadline": "2026-11-20",
     "needs_reply": true
   },
   "m040": {
