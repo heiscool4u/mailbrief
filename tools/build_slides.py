@@ -241,11 +241,11 @@ def slide_prompts(prs, n, total):
     text(s, MX, Inches(6.5), Inches(11.7), Inches(0.4),
          "공통 조건: 실제 Gmail·Gemini 호출 없이 가짜 객체로만 테스트 · 비밀값 출력 금지 · "
          "겪은 문제는 docs/DEVLOG.md에 기록", size=13, color=GRAY)
-    add_notes(s, "프롬프트 전문은 docs/DEVLOG.md. 여기서는 요지만 보여 준다.")
+    add_notes(s, "프롬프트 요지는 docs/DEVLOG.md에 있다. 전문은 남기지 않았다.")
 
 
 def slide_eval(prs, n, total):
-    s = new_slide(prs, "평가: 합성 메일 36통, 규칙 v1은 정답을 보지 않고 만들었습니다", n, total)
+    s = new_slide(prs, "평가: 합성 메일 36통, 규칙 v1은 정답 라벨 없이 만들었습니다", n, total)
     cd = CategoryChartData()
     cd.categories = ["규칙 v1", "규칙 v2(표본 내)", "로컬 gemma 12B"]
     cd.add_series("중요도 정확도 (%)", (72.2, 91.7, 91.7))
@@ -289,8 +289,8 @@ def slide_eval(prs, n, total):
     ]
     text(s, Inches(8.2), Inches(1.7), Inches(4.4), Inches(4.5), notes)
     text(s, MX, Inches(6.3), Inches(11.7), Inches(0.5),
-         "정답은 같은 LLM 에이전트가 정한 기준이고 표본이 작아 일반화할 수 없습니다. "
-         "상세: docs/eval_results.md", size=12, color=GRAY)
+         "v1에도 표본 1통에서 비롯한 수정이 있어 그 전에는 25/36이었습니다. 정답은 같은 에이전트가 정한 기준이고 "
+         "표본이 작아 일반화할 수 없습니다. 상세: docs/eval_results.md", size=12, color=GRAY)
     add_notes(s, "중요도 정확도: 규칙 v1 26/36(72.2%), v2 33/36(91.7%), 로컬 33/36(91.7%). "
                  "HIGH recall: 5/8, 7/8, 8/8. macro-F1: 0.706, 0.904, 0.914. "
                  "마감 일치: 11/14, 13/14, 13/14. 수치 출처는 docs/eval_results.md.")
@@ -321,7 +321,7 @@ def slide_issues(prs, n, total):
              body, size=17, color=GRAY, line_spacing=1.3)
     text(s, MX, Inches(6.4), Inches(11.7), Inches(0.4),
          "그 밖에: 일요일 수신 메일의 \"이번 주 금요일\" 과거 날짜 버그, 날짜 검증 빈틈, "
-         "Gemini 무료 티어 한도. 전체는 README·DEVLOG.", size=14, color=GRAY)
+         "Gemini 호출 실패(원인 미확인). 전체는 README·DEVLOG.", size=14, color=GRAY)
     add_notes(s, "세 가지만 골랐다. 나머지는 README의 문제 해결 기록에 8건이 있다.")
 
 
@@ -332,7 +332,7 @@ def slide_limits(prs, n, total):
         ("합성 메일 36통뿐입니다. 실제 메일 성능은 검증하지 않았습니다.", {"gap": 14}),
         ("정답을 같은 에이전트가 정했고, \"마감 2일 남은 요청\"의 경계는 기준에 따라 갈립니다.",
          {"gap": 12}),
-        ("규칙은 질문형 요청, \"before then\" 같은 지시 표현을 놓칩니다.", {"gap": 12}),
+        ("규칙은 행사 기간을 마감으로 잡거나, \"프로모션\" 단어만으로 광고로 보는 오판이 있습니다.", {"gap": 12}),
         ("Gemini는 이번에 측정하지 못했습니다.", {"gap": 12}),
     ]
     right = [
