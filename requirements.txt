@@ -1,0 +1,6 @@
+google-api-python-client==2.202.0
+google-auth-oauthlib==1.5.0
+jinja2==3.1.6
+pytest==9.2.0
+ruff==0.17.5
+python-pptx==1.0.2

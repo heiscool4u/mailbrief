@@ -1,0 +1,11 @@
+credentials.json
+client_secret*.json
+token.json
+.env
+out/
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+.DS_Store
