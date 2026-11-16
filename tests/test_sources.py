@@ -130,7 +130,7 @@ class _Call:
     def __init__(self, result):
         self._result = result
 
-    def execute(self):
+    def execute(self, num_retries=0):
         return self._result
 
 
@@ -198,3 +198,40 @@ def test_fetch_unread_no_limit_reads_all_pages():
 def test_fetch_unread_empty_inbox():
     msgs = FakeMessages({None: ([], None)}, {})
     assert GmailSource(FakeService(msgs)).fetch_unread(limit=5) == []
+
+
+def test_noninteractive_does_not_open_auth_flow(tmp_path, monkeypatch):
+    monkeypatch.setenv("MAILBRIEF_NONINTERACTIVE", "1")
+
+    def boom(_path):
+        raise AssertionError("브라우저 인증 흐름을 열면 안 된다")
+
+    monkeypatch.setattr(gmail, "_run_flow", boom)
+    with pytest.raises(ValueError, match="재인증"):
+        gmail.load_credentials(tmp_path / "credentials.json", tmp_path / "token.json")
+
+
+def test_http_error_becomes_value_error_without_body(monkeypatch):
+    import httplib2
+    from googleapiclient.errors import HttpError
+
+    class Boom:
+        def execute(self, num_retries=0):
+            raise HttpError(httplib2.Response({"status": 403}), b'{"secret": "x@example.com"}')
+
+    class Msgs:
+        def list(self, **_kw):
+            return Boom()
+
+    class Svc:
+        def users(self):
+            return self
+
+        def messages(self):
+            return Msgs()
+
+    src = GmailSource.__new__(GmailSource)
+    monkeypatch.setattr(src, "_get_service", lambda: Svc(), raising=False)
+    with pytest.raises(ValueError, match="HTTP 403") as info:
+        src.fetch_unread(5)
+    assert "example.com" not in str(info.value)

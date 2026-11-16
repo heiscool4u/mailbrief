@@ -31,6 +31,8 @@ _SETUP_GUIDE = (
 )
 
 
+RETRIES = 5  # 429·쿼터 초과(403 rateLimitExceeded)·5xx는 라이브러리가 지수 백오프로 재시도한다
+
 # ---- 인증 ----
 
 def _save_token(creds: Credentials, token_path: Path) -> None:
@@ -69,6 +71,11 @@ def load_credentials(
     else:
         creds = None
     if creds is None:
+        if os.environ.get("MAILBRIEF_NONINTERACTIVE"):
+            # 자동 실행(launchd·cron)에서는 브라우저 인증 창을 열지 않고 끝낸다.
+            raise ValueError(
+                "Gmail 재인증이 필요하다. 터미널이나 앱에서 직접 한 번 실행해 로그인한다."
+            )
         creds = _run_flow(cred_file)
     _save_token(creds, token_file)
     return creds
@@ -207,7 +214,7 @@ class GmailSource:
                 kwargs["maxResults"] = limit - len(ids)
             if page_token:
                 kwargs["pageToken"] = page_token
-            resp = messages.list(**kwargs).execute()
+            resp = messages.list(**kwargs).execute(num_retries=RETRIES)
             ids.extend(m["id"] for m in resp.get("messages", []))
             page_token = resp.get("nextPageToken")
             if not page_token:
@@ -215,8 +222,18 @@ class GmailSource:
         return ids if limit is None else ids[:limit]
 
     def fetch_unread(self, limit: int | None = None) -> list[Mail]:
+        from googleapiclient.errors import HttpError
+
         messages = self._get_service().users().messages()
-        return [
-            parse_message(messages.get(userId="me", id=mid, format="full").execute())
-            for mid in self._list_ids(limit)
-        ]
+        try:
+            return [
+                parse_message(
+                    messages.get(userId="me", id=mid, format="full").execute(num_retries=RETRIES)
+                )
+                for mid in self._list_ids(limit)
+            ]
+        except HttpError as exc:
+            # 응답 본문에는 계정 정보가 섞일 수 있어 상태 코드만 알린다.
+            raise ValueError(
+                f"Gmail API 오류(HTTP {exc.resp.status}). 잠시 뒤 다시 실행한다."
+            ) from None
