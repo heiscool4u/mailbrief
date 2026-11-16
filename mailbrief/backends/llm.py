@@ -88,8 +88,15 @@ def extract_json(text: str) -> dict:
     raise LLMError("응답에 JSON 객체 없음")
 
 
+def _is_null_text(value: object) -> bool:
+    """작은 모델은 JSON null 대신 문자열 "null"·빈 문자열을 내곤 한다."""
+    return value is None or (
+        isinstance(value, str) and value.strip().lower() in {"", "null", "none", "n/a"}
+    )
+
+
 def _valid_deadline(value: object) -> str | None:
-    if value is None:
+    if _is_null_text(value):
         return None
     if isinstance(value, str) and _ISO_DATE.fullmatch(value):
         try:
@@ -113,7 +120,9 @@ def to_result(obj: dict, mail_id: str, backend: str) -> Result:
     if len(summary) > SUMMARY_LIMIT:
         summary = summary[: SUMMARY_LIMIT - 1] + "…"
     draft = obj.get("reply_draft")
-    if draft is not None and not isinstance(draft, str):
+    if _is_null_text(draft):
+        draft = None
+    elif not isinstance(draft, str):
         raise LLMError("reply_draft 형식 오류")
     return Result(
         mail_id=mail_id,

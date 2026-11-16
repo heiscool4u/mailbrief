@@ -291,3 +291,11 @@ def test_key_never_leaks(monkeypatch, capsys):
     with pytest.raises(ValueError) as ei:
         LLMBackend("local", FakeFallback(), api_key=FAKE_KEY)
     assert FAKE_KEY not in str(ei.value)
+
+
+@pytest.mark.parametrize("text", ["null", "NULL", "None", "", "  ", "n/a"])
+def test_null_like_strings_become_none(text):
+    obj = {"priority": "LOW", "summary": "알림", "deadline": text, "reply_draft": text}
+    result = llm_mod.to_result(obj, "m1", "local")
+    assert result.deadline is None
+    assert result.reply_draft is None
