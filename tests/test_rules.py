@@ -252,17 +252,19 @@ def test_no_draft_for_low_mail() -> None:
 # --- 요약 -------------------------------------------------------------------
 
 
-def test_summary_skips_greeting_and_adds_deadline() -> None:
+def test_summary_skips_greeting_and_keeps_deadline_out() -> None:
     mail = make_mail(
         "예산안 검토 요청",
         "안녕하세요, 정다온입니다.\n\n첨부한 내년 예산안을 검토해 주세요. "
         "11월 18일까지 의견 주시면 됩니다.",
     )
-    summary = analyze(mail).summary
+    result = analyze(mail)
+    summary = result.summary
     assert "안녕하세요" not in summary
     assert summary.startswith("첨부한 내년 예산안")
     assert "예산안 검토 요청" not in summary
-    assert summary.endswith("(마감 11/18)")
+    assert "마감" not in summary  # 마감은 deadline 필드로만 전달(리포트가 한 번 표시)
+    assert result.deadline == "2026-11-18"
     assert len(summary) <= SUMMARY_LIMIT
 
 
@@ -271,10 +273,12 @@ def test_english_summary_skips_hi_line() -> None:
         "Re: Venue booking",
         "Hi Sam,\n\nThe venue needs the signed form by Nov 19.\n\nBest,\nJordan",
     )
-    summary = analyze(mail).summary
+    result = analyze(mail)
+    summary = result.summary
     assert summary.startswith("The venue needs the signed form")
     assert "Venue booking" not in summary
-    assert summary.endswith("(due 11/19)")
+    assert "due" not in summary
+    assert result.deadline == "2026-11-19"
 
 
 def test_long_summary_is_truncated_to_limit() -> None:
@@ -283,7 +287,7 @@ def test_long_summary_is_truncated_to_limit() -> None:
     mail = make_mail(subject, body + "11월 18일까지")
     summary = analyze(mail).summary
     assert len(summary) <= SUMMARY_LIMIT
-    assert summary.endswith("(마감 11/18)")
+    assert summary.endswith("…")
 
 
 def test_same_input_same_output() -> None:

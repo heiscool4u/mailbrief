@@ -340,18 +340,13 @@ def _is_korean(text: str) -> bool:
     return hangul > 0 and hangul >= latin * 0.3
 
 
-def _summarize(mail: Mail, deadline: date | None) -> str:
+def _summarize(mail: Mail) -> str:
     subject = _SUBJECT_PREFIX.sub("", mail.subject).strip()
     sentence = _first_sentence(mail.body)
     core = sentence or subject  # 리포트가 제목을 따로 보여 주므로 본문 문장이 없을 때만 제목
-    suffix = ""
-    if deadline is not None:
-        label = "마감" if _is_korean(mail.subject + mail.body) else "due"
-        suffix = f" ({label} {deadline:%m/%d})"
-    room = SUMMARY_LIMIT - len(suffix)
-    if len(core) > room:
-        core = core[: room - 1].rstrip() + "…"
-    return core + suffix
+    if len(core) > SUMMARY_LIMIT:
+        core = core[: SUMMARY_LIMIT - 1].rstrip() + "…"
+    return core  # 마감은 Result.deadline으로 따로 전달되고 리포트가 한 번만 표시한다
 
 
 # --- 회신 초안 --------------------------------------------------------------
@@ -407,7 +402,7 @@ class RulesBackend:
         return Result(
             mail_id=mail.id,
             priority=priority,
-            summary=_summarize(mail, deadline),
+            summary=_summarize(mail),
             reply_draft=_reply_draft(mail, deadline) if needs_reply else None,
             deadline=iso,
             backend=self.name,
