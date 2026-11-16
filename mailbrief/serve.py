@@ -4,7 +4,7 @@ import hmac
 import secrets
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, quote
+from urllib.parse import parse_qs, quote, urlsplit
 
 from mailbrief import feedback, report
 
@@ -69,7 +69,7 @@ class _Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         if not self._host_ok():
             return self._reply(403, "허용되지 않은 주소")
-        if self.path != "/":
+        if urlsplit(self.path).path != "/":
             return self._reply(404, "없는 주소")
         try:
             page = _page(self.server)
@@ -82,7 +82,7 @@ class _Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         if not self._host_ok():
             return self._reply(403, "허용되지 않은 주소")
-        if self.path != "/feedback":
+        if urlsplit(self.path).path != "/feedback":
             return self._reply(404, "없는 주소")
         try:
             length = int(self.headers.get("Content-Length", ""))

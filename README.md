@@ -39,7 +39,7 @@ python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 
 python -m mailbrief run          # mock 40통(미확인 36통) + 규칙 백엔드 → out/report_YYYY-MM-DD.{md,html}
-python -m pytest -q              # 테스트 (183개)
+python -m pytest -q              # 테스트 (196개)
 python -m ruff check .           # 린트
 ```
 
@@ -120,12 +120,26 @@ LLM 코딩 에이전트에게는 먼저 계획과 태스크 분해를 맡기고,
 7. **Gemini 평가 실패**: 36통 모두 429·503·타임아웃으로 실패했습니다(원인은 확인하지 못했고, 무료 티어 한도일 가능성이 있다고만 추정합니다). 폴백된 결과를 Gemini 성능처럼 보고하지 않고, 2회 시도 후 "측정 불가"로 기록했습니다.
 8. **평가 정직성**: 규칙 v1이 이 36통에서 72.2%였는데, 점수를 올리려고 정답을 보며 규칙을 고치면 표본 내 튜닝이 됩니다. v1 수치는 그대로 두고 v2를 "낙관적 수치"로 표시해 두 값을 함께 공개했습니다.
 
+## 정정 버튼과 주간 통계
+
+`run`은 리포트 옆에 같은 이름의 `.json`을 함께 씁니다. `serve`는 이것을 읽어 정정 버튼이 달린 화면을 로컬에서 엽니다.
+
+```bash
+python -m mailbrief serve --out out        # http://127.0.0.1:8765/ (이 컴퓨터에서만 접속)
+python -m mailbrief weekly --out out       # 최근 7일 정정 통계
+```
+
+- 메일마다 "중요도 정정(HIGH/MEDIUM/LOW)"과 "마감 틀림" 버튼이 있습니다.
+- 정정 기록은 `~/Library/Application Support/mailbrief/feedback.jsonl`(권한 0600, 저장소 밖)에 쌓이며 `MAILBRIEF_FEEDBACK`로 경로를 바꿀 수 있습니다. 메일 id·예측값·정정값·시각만 저장하고 제목·본문·보낸이는 저장하지 않습니다.
+- 서버는 127.0.0.1에만 열리고, 실행마다 새로 만드는 토큰과 Host 헤더 검사로 다른 웹페이지가 버튼을 대신 누르는 것을 막습니다.
+- `weekly`의 정확도는 정정하지 않은 메일을 맞은 것으로 센 값이라 실제보다 높을 수 있습니다. 통계를 보고 규칙을 고칠지는 사람이 정하며, 자동으로 고치지 않습니다.
+
 ## 저장소 구성
 
 ```
 mailbrief/          패키지 (sources, backends, report, evaluate, CLI)
 samples/            합성 메일 mails.json(40통)과 정답 labels.json
-tests/              pytest 183개 (네트워크·실제 계정 없이 가짜 객체로)
+tests/              pytest 196개 (네트워크·실제 계정 없이 가짜 객체로)
 tools/gen_mails.py  시드 고정 샘플 생성기
 docs/               DEVLOG.md(개발 기록), eval_results.md(평가), eval/(저장본)
 examples/           launchd·cron 아침 실행 예시

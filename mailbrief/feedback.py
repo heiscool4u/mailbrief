@@ -100,7 +100,7 @@ def render_weekly(
     lines.append(f"- 처리한 메일: {total}통 (id 기준 중복 제외)")
     lines.append(f"- 중요도 정정: {len(pri)}건 · 마감 틀림 표시: {len(dead)}건")
     if total:
-        acc = (total - len(pri)) / total * 100
+        acc = max(0, total - len(pri)) / total * 100
         lines.append(
             f"- 중요도 정확도: {acc:.1f}% — 정정하지 않은 메일을 맞은 것으로 센 값이라 "
             "실제는 이보다 낮을 수 있다"

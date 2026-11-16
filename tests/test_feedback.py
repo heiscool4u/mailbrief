@@ -60,6 +60,12 @@ def test_weekly_counts_latest_per_mail_and_window(tmp_path):
     assert "LOW → HIGH: 1건" in text and "LOW → MEDIUM" not in text
 
 
+def test_weekly_accuracy_never_negative():
+    base = {"ts": NOW.isoformat(), "kind": "priority", "predicted": "LOW", "corrected": "HIGH"}
+    recs = [{**base, "mail_id": c} for c in "ab"]
+    assert "0.0%" in feedback.render_weekly(recs, total=1, now=NOW)
+
+
 def test_weekly_empty():
     assert "정정 기록이 없다" in feedback.render_weekly([], total=0, now=NOW)
 
@@ -117,6 +123,7 @@ def test_serve_rejects_bad_token_host_and_unknown_mail(tmp_path):
         assert _request(server, "POST", "/feedback", bad_token)[0] == 403
         assert _request(server, "GET", "/", host="evil.example:80")[0] == 403
         assert _request(server, "GET", "/other")[0] == 404
+        assert _request(server, "GET", "/?x=1")[0] == 200
         assert not (tmp_path / "fb.jsonl").exists()
     finally:
         server.shutdown()
