@@ -295,3 +295,26 @@ def test_extra_formats_outside_spec() -> None:
     assert extract_deadline("Please reply by Friday.", REF) == "2026-11-20"
     assert extract_deadline("2026년 12월 1일까지 제출", REF) == "2026-12-01"
     assert extract_deadline("Due Dec 1st, 2026.", REF) == "2026-12-01"
+
+
+def test_time_range_start_is_not_deadline() -> None:
+    assert extract_deadline("세미나는 11월 25일 오후 2시부터 4시까지 진행합니다.", REF) is None
+    assert extract_deadline("신청은 11월 10일부터 11월 18일까지 받습니다.", REF) == "2026-11-18"
+
+
+def test_maintenance_notice_has_no_deadline() -> None:
+    mail = make_mail(
+        "정기 점검 안내",
+        "11월 18일 02시부터 04시까지 정기 점검이 있습니다. 별도 조치 없이 이용하시면 됩니다.",
+        sender="notification@portal.example.com", sender_name="예시 포털",
+    )
+    result = analyze(mail)
+    assert result.deadline is None
+    assert result.priority is Priority.LOW
+
+
+def test_extra_action_needed_is_not_no_action() -> None:
+    mail = make_mail("서류 보완 요청", "제출하신 서류에 별도 조치가 필요합니다. 확인 부탁드립니다.")
+    result = analyze(mail)
+    assert result.priority is Priority.MEDIUM
+    assert result.reply_draft is not None

@@ -35,6 +35,7 @@ _PRE_KEYWORD = re.compile(
     re.IGNORECASE,
 )
 _SENTENCE_END = re.compile(r"[.!?\n]")
+_RANGE_START = re.compile(r"부터|~|\bfrom\b", re.IGNORECASE)
 
 
 def _future_md(month: int, day: int, ref: date) -> date:
@@ -136,9 +137,11 @@ def _has_deadline_context(text: str, start: int, end: int) -> bool:
     """날짜 바로 뒤에 '까지/마감/due…', 또는 바로 앞에 '마감/기한/by/due…'가 있어야 마감으로 본다.
 
     시각 표현은 지우고 보며, 사이에 다른 숫자(다른 날짜)가 끼면 인정하지 않는다.
+    "~부터 …까지" 범위의 시작 날짜는 마감이 아니다(끝 날짜는 따로 판정된다).
     """
     tail = _SENTENCE_END.split(_TIME.sub(" ", text[end : end + 30]), maxsplit=1)[0]
-    if _POST_KEYWORD.match(tail):
+    post = _POST_KEYWORD.match(tail)
+    if post and not _RANGE_START.search(post.group()):
         return True
     head = _SENTENCE_END.split(_TIME.sub(" ", text[max(0, start - 30) : start]))[-1]
     return bool(_PRE_KEYWORD.search(head))
@@ -189,7 +192,8 @@ _CRITICAL = re.compile(
 )
 _MAINTENANCE = re.compile(r"정기\s*점검|점검\s*안내|중단\s*예정|scheduled\s+maintenance", re.I)
 _NO_ACTION = re.compile(
-    r"no\s+action\s+(?:is\s+)?(?:required|needed)|별도(?:의)?\s*조치|조치(?:가|는)?\s*필요\s*(?:하지\s*않|없)",
+    r"no\s+action\s+(?:is\s+)?(?:required|needed)|별도(?:의)?\s*조치\s*없이"
+    r"|조치(?:가|는)?\s*필요\s*(?:하지\s*않|없)",
     re.IGNORECASE,
 )
 _ACTION = re.compile(
