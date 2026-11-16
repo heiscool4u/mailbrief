@@ -1,0 +1,29 @@
+[
+  {
+    "id": "m1",
+    "sender": "alice@example.com",
+    "sender_name": "Alice Kim",
+    "subject": "Weekly report",
+    "body": "Please review.",
+    "received_at": "2026-11-16T09:30:00+09:00",
+    "is_unread": true
+  },
+  {
+    "id": "m2",
+    "sender": "bob@example.com",
+    "sender_name": "Bob Lee",
+    "subject": "Lunch",
+    "body": "Lunch at noon?",
+    "received_at": "2026-11-16T10:00:00+09:00",
+    "is_unread": false
+  },
+  {
+    "id": "m3",
+    "sender": "carol@example.com",
+    "sender_name": "Carol Park",
+    "subject": "Deadline",
+    "body": "Submit by Friday.",
+    "received_at": "2026-11-16T11:00:00+09:00",
+    "is_unread": true
+  }
+]

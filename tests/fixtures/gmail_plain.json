@@ -1,0 +1,35 @@
+{
+  "id": "msg-plain-001",
+  "threadId": "t-001",
+  "labelIds": [
+    "INBOX",
+    "UNREAD"
+  ],
+  "internalDate": "1794816000000",
+  "payload": {
+    "mimeType": "text/plain",
+    "filename": "",
+    "headers": [
+      {
+        "name": "From",
+        "value": "Alice Kim <alice@example.com>"
+      },
+      {
+        "name": "Subject",
+        "value": "Weekly report"
+      },
+      {
+        "name": "Date",
+        "value": "Sun, 16 Nov 2026 09:30:00 +0900"
+      },
+      {
+        "name": "Content-Type",
+        "value": "text/plain; charset=\"UTF-8\""
+      }
+    ],
+    "body": {
+      "size": 40,
+      "data": "SGksClBsZWFzZSByZXZpZXcgdGhlIHdlZWtseSByZXBvcnQuCg"
+    }
+  }
+}

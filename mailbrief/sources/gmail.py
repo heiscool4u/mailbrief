@@ -1,0 +1,222 @@
+"""Gmail(읽기 전용) 소스.
+
+인증은 로컬 서버 OAuth, 스코프는 gmail.readonly 하나만 쓴다.
+토큰·비밀값은 로그와 예외 메시지에 넣지 않는다.
+"""
+
+import base64
+import os
+from datetime import UTC, datetime
+from email.header import decode_header, make_header
+from email.message import Message
+from email.utils import parseaddr, parsedate_to_datetime
+from html.parser import HTMLParser
+from pathlib import Path
+
+from google.auth.exceptions import RefreshError
+from google.auth.transport.requests import Request
+from google.oauth2.credentials import Credentials
+from google_auth_oauthlib.flow import InstalledAppFlow
+
+from mailbrief.models import Mail
+
+SCOPES = ["https://www.googleapis.com/auth/gmail.readonly"]
+
+_SETUP_GUIDE = (
+    "OAuth 클라이언트 비밀 파일이 없다: {path}\n"
+    "설정 방법: Google Cloud Console에서 프로젝트를 만들고 Gmail API를 사용 설정한 뒤, "
+    "'API 및 서비스 > 사용자 인증 정보'에서 OAuth 클라이언트 ID(데스크톱 앱)를 만들어 "
+    "JSON을 내려받아 credentials.json으로 저장한다. "
+    "다른 위치에 두었다면 환경변수 GMAIL_CREDENTIALS로 경로를 지정한다."
+)
+
+
+# ---- 인증 ----
+
+def _save_token(creds: Credentials, token_path: Path) -> None:
+    """토큰을 0600 권한으로 저장한다."""
+    fd = os.open(token_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(creds.to_json())
+    os.chmod(token_path, 0o600)
+
+
+def _run_flow(credentials_path: Path) -> Credentials:
+    if not credentials_path.is_file():
+        raise FileNotFoundError(_SETUP_GUIDE.format(path=credentials_path))
+    flow = InstalledAppFlow.from_client_secrets_file(str(credentials_path), SCOPES)
+    return flow.run_local_server(port=0)
+
+
+def load_credentials(
+    credentials_path: str | Path | None = None,
+    token_path: str | Path | None = None,
+) -> Credentials:
+    """저장된 토큰을 읽고, 만료됐으면 refresh, 없으면 OAuth 흐름을 연다."""
+    cred_file = Path(credentials_path or os.environ.get("GMAIL_CREDENTIALS", "credentials.json"))
+    token_file = Path(token_path or os.environ.get("GMAIL_TOKEN", "token.json"))
+
+    creds = None
+    if token_file.is_file():
+        creds = Credentials.from_authorized_user_file(str(token_file), SCOPES)
+    if creds and creds.valid:
+        return creds
+    if creds and creds.expired and creds.refresh_token:
+        try:
+            creds.refresh(Request())
+        except RefreshError:
+            creds = None  # 원인 메시지는 서버 응답을 담을 수 있어 출력하지 않고 재인증한다.
+    else:
+        creds = None
+    if creds is None:
+        creds = _run_flow(cred_file)
+    _save_token(creds, token_file)
+    return creds
+
+
+def build_service(creds: Credentials):
+    """Gmail API 서비스 객체를 만든다."""
+    from googleapiclient.discovery import build
+
+    return build("gmail", "v1", credentials=creds, cache_discovery=False)
+
+
+# ---- 파싱 (순수 함수) ----
+
+def _decode_header_value(value: str) -> str:
+    return str(make_header(decode_header(value)))
+
+
+def _b64url(data: str) -> bytes:
+    return base64.urlsafe_b64decode(data + "=" * (-len(data) % 4))
+
+
+def _part_charset(part: dict) -> str:
+    msg = Message()
+    for h in part.get("headers", []):
+        if h.get("name", "").lower() == "content-type":
+            msg["Content-Type"] = h.get("value", "")
+    return msg.get_content_charset() or "utf-8"
+
+
+def _part_text(part: dict) -> str:
+    data = part.get("body", {}).get("data", "")
+    try:
+        return _b64url(data).decode(_part_charset(part), errors="replace")
+    except LookupError:  # 알 수 없는 charset
+        return _b64url(data).decode("utf-8", errors="replace")
+
+
+def _find_text(part: dict, mime: str) -> str | None:
+    """part 트리에서 mime 타입의 첫 본문을 찾는다. 첨부 파일은 건너뛴다."""
+    if part.get("filename") or part.get("body", {}).get("attachmentId"):
+        return None
+    if part.get("mimeType") == mime and part.get("body", {}).get("data"):
+        return _part_text(part)
+    for child in part.get("parts", []):
+        found = _find_text(child, mime)
+        if found is not None:
+            return found
+    return None
+
+
+class _HTMLText(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.chunks: list[str] = []
+        self._skip = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style"):
+            self._skip += 1
+        elif tag in ("br", "p", "div", "li", "tr"):
+            self.chunks.append("\n")
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style") and self._skip:
+            self._skip -= 1
+
+    def handle_data(self, data):
+        if not self._skip:
+            self.chunks.append(data)
+
+
+def html_to_text(html: str) -> str:
+    parser = _HTMLText()
+    parser.feed(html)
+    parser.close()
+    lines = (" ".join(line.split()) for line in "".join(parser.chunks).splitlines())
+    return "\n".join(line for line in lines if line)
+
+
+def _received_at(date_header: str | None, internal_ms: str | None) -> str:
+    if date_header:
+        try:
+            return parsedate_to_datetime(date_header).isoformat()
+        except (TypeError, ValueError):
+            pass
+    if internal_ms:
+        return datetime.fromtimestamp(int(internal_ms) / 1000, tz=UTC).isoformat()
+    return ""
+
+
+def parse_message(raw: dict) -> Mail:
+    """Gmail API의 format=full 메시지를 Mail로 변환한다."""
+    payload = raw.get("payload", {})
+    headers = {h["name"].lower(): h["value"] for h in payload.get("headers", [])}
+
+    name, address = parseaddr(headers.get("from", ""))
+    plain = _find_text(payload, "text/plain")
+    if plain is not None:
+        body = plain.strip()
+    else:
+        html = _find_text(payload, "text/html")
+        body = html_to_text(html) if html is not None else ""
+
+    return Mail(
+        id=raw["id"],
+        sender=address,
+        sender_name=_decode_header_value(name) if name else "",
+        subject=_decode_header_value(headers.get("subject", "")),
+        body=body,
+        received_at=_received_at(headers.get("date"), raw.get("internalDate")),
+        is_unread="UNREAD" in raw.get("labelIds", []),
+    )
+
+
+# ---- 조회 ----
+
+class GmailSource:
+    """읽지 않은 Gmail 메시지를 가져온다. service를 주입하면 인증을 건너뛴다."""
+
+    def __init__(self, service=None) -> None:
+        self._service = service
+
+    def _get_service(self):
+        if self._service is None:
+            self._service = build_service(load_credentials())
+        return self._service
+
+    def _list_ids(self, limit: int | None) -> list[str]:
+        messages = self._get_service().users().messages()
+        ids: list[str] = []
+        page_token = None
+        while limit is None or len(ids) < limit:
+            kwargs = {"userId": "me", "q": "is:unread"}
+            if limit is not None:
+                kwargs["maxResults"] = limit - len(ids)
+            if page_token:
+                kwargs["pageToken"] = page_token
+            resp = messages.list(**kwargs).execute()
+            ids.extend(m["id"] for m in resp.get("messages", []))
+            page_token = resp.get("nextPageToken")
+            if not page_token:
+                break
+        return ids if limit is None else ids[:limit]
+
+    def fetch_unread(self, limit: int | None = None) -> list[Mail]:
+        messages = self._get_service().users().messages()
+        return [
+            parse_message(messages.get(userId="me", id=mid, format="full").execute())
+            for mid in self._list_ids(limit)
+        ]

@@ -1,0 +1,56 @@
+{
+  "id": "msg-ko-003",
+  "threadId": "t-003",
+  "labelIds": [
+    "UNREAD",
+    "CATEGORY_PERSONAL"
+  ],
+  "internalDate": "1794823200000",
+  "payload": {
+    "mimeType": "multipart/alternative",
+    "filename": "",
+    "headers": [
+      {
+        "name": "From",
+        "value": "=?utf-8?b?7ZmN6ri464+Z?= <hong@example.com>"
+      },
+      {
+        "name": "Subject",
+        "value": "=?utf-8?b?7ZqM7J2YIOydvOyglSDrs4Dqsr0g7JWI64K0?="
+      }
+    ],
+    "body": {
+      "size": 0
+    },
+    "parts": [
+      {
+        "mimeType": "text/plain",
+        "filename": "",
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "text/plain; charset=UTF-8"
+          }
+        ],
+        "body": {
+          "size": 30,
+          "data": "64K07J28IO2ajOydmOuKlCDsmKTtm4QgM-yLnOuhnCDrs4Dqsr3rkKnri4jri6Qu"
+        }
+      },
+      {
+        "mimeType": "text/html",
+        "filename": "",
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "text/html; charset=UTF-8"
+          }
+        ],
+        "body": {
+          "size": 40,
+          "data": "PHA-SFRNTCDrsoTsoIQ8L3A-"
+        }
+      }
+    ]
+  }
+}

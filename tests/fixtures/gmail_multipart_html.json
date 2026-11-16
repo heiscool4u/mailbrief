@@ -1,0 +1,66 @@
+{
+  "id": "msg-multi-002",
+  "threadId": "t-002",
+  "labelIds": [
+    "INBOX"
+  ],
+  "internalDate": "1794819600000",
+  "payload": {
+    "mimeType": "multipart/mixed",
+    "filename": "",
+    "headers": [
+      {
+        "name": "From",
+        "value": "bob@example.com"
+      },
+      {
+        "name": "Subject",
+        "value": "Invoice attached"
+      }
+    ],
+    "body": {
+      "size": 0
+    },
+    "parts": [
+      {
+        "mimeType": "multipart/alternative",
+        "filename": "",
+        "headers": [],
+        "body": {
+          "size": 0
+        },
+        "parts": [
+          {
+            "mimeType": "text/html",
+            "filename": "",
+            "headers": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=UTF-8"
+              }
+            ],
+            "body": {
+              "size": 90,
+              "data": "PGh0bWw-PGhlYWQ-PHN0eWxlPnB7Y29sb3I6cmVkfTwvc3R5bGU-PC9oZWFkPjxib2R5PjxwPkludm9pY2UgJmFtcDsgcmVjZWlwdDwvcD48cD5EdWUgPGI-RnJpZGF5PC9iPjwvcD48L2JvZHk-PC9odG1sPg"
+            }
+          }
+        ]
+      },
+      {
+        "mimeType": "text/plain",
+        "filename": "invoice.txt",
+        "headers": [
+          {
+            "name": "Content-Disposition",
+            "value": "attachment; filename=invoice.txt"
+          }
+        ],
+        "body": {
+          "size": 10,
+          "attachmentId": "att-1",
+          "data": "QVRUQUNITUVOVA"
+        }
+      }
+    ]
+  }
+}
