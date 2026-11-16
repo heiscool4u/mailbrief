@@ -72,6 +72,10 @@ LOCAL_LLM_MODEL=<모델 이름> python -m mailbrief run --backend local
 3. `credentials.json`, `token.json`은 `.gitignore`에 들어 있습니다. 경로는 `GMAIL_CREDENTIALS`, `GMAIL_TOKEN`으로 바꿀 수 있습니다.
 4. 실제 메일을 클라우드 LLM으로 보내려면 `--backend gemini --allow-cloud-llm`을 직접 붙여야 합니다. 기본값(`rules`)은 메일이 내 컴퓨터 밖으로 나가지 않고, `local`도 `LOCAL_LLM_URL`이 localhost일 때만 그렇습니다. localhost가 아닌 주소를 쓰면 gmail 소스와 함께 `--allow-cloud-llm`이 있어야 실행됩니다.
 
+실제 Gmail(읽기 전용, 규칙 백엔드)로 미확인 5통을 처리한 결과입니다. 제목·보낸이·요약·회신 초안은 가렸고 중요도 분류와 정렬 구조만 남겼습니다.
+
+![Gmail 실연동 결과(내용 가림)](docs/img/gmail_demo_masked.png)
+
 매일 아침 자동 실행하는 예시는 [`examples/`](examples/)의 launchd plist와 crontab에 있습니다(경로는 자리표시자).
 
 ## 정확도 (합성 데이터 36통)
