@@ -1,0 +1,43 @@
+# {{ title | md_line }}
+
+미확인 {{ unread }}통 · {% for s in sections %}{{ s.label }} {{ s["items"] | length }}건{{ " · " if not loop.last }}{% endfor %}{{ "" }}
+
+소스: {{ source_label | md_line }} · 백엔드: {{ backend_label | md_line }}
+
+## 오늘 먼저 볼 것
+
+{% for m in urgent %}
+- **{{ m.subject | md_line }}** — {{ m.summary | md_line }}{% if m.deadline %} (마감 {{ m.deadline | md_line }}){% endif %}
+
+{% else %}
+급한 메일 없음
+{% endfor %}
+{% if total == 0 %}
+
+메일 없음
+{% endif %}
+{% for s in sections if s["items"] %}
+
+## {{ s.label }} ({{ s.code }}) · {{ s["items"] | length }}통
+{% for m in s["items"] %}
+
+### {{ m.subject | md_line }}
+
+- 보낸이: {{ m.sender | md_line }}
+- 수신: {{ m.received | md_line }}
+- 핵심 용건: {{ m.summary | md_line }}
+{% if m.deadline %}
+- 마감: {{ m.deadline | md_line }}
+{% endif %}
+{% if m.draft %}
+
+회신 초안:
+
+{{ m.draft | md_quote }}
+{% endif %}
+{% endfor %}
+{% endfor %}
+
+---
+
+초안과 분류는 자동 생성된 참고용이며 발송 전 사람이 확인해야 한다.

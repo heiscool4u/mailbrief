@@ -1,0 +1,119 @@
+"""분류 결과를 아침 요약 리포트(md, html)로 렌더링한다."""
+
+import re
+from datetime import date, datetime, timezone
+from pathlib import Path
+
+from jinja2 import Environment, PackageLoader
+
+from mailbrief.models import Mail, Priority, Result
+
+_RANK = {Priority.HIGH: 0, Priority.MEDIUM: 1, Priority.LOW: 2}
+_LABEL = {Priority.HIGH: "높음", Priority.MEDIUM: "보통", Priority.LOW: "낮음"}
+_MD_SPECIAL = re.compile(r"([\\|<`])")
+
+
+def _parse_time(value: str) -> datetime:
+    """수신 시각 문자열을 비교 가능한 aware datetime으로 바꾼다. 해석 못 하면 맨 뒤."""
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return datetime.max.replace(tzinfo=timezone.utc)
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def _display_time(value: str) -> str:
+    try:
+        return datetime.fromisoformat(value).isoformat(" ", "minutes")
+    except ValueError:
+        return value
+
+
+def _sort_key(pair: tuple[Mail, Result]) -> tuple:
+    mail, result = pair
+    return (
+        _RANK[result.priority],
+        result.deadline is None,
+        result.deadline or "",
+        _parse_time(mail.received_at),
+    )
+
+
+def _escape(text: str) -> str:
+    return _MD_SPECIAL.sub(r"\\\1", text)
+
+
+def md_line(text: str) -> str:
+    """md 구조를 깨는 줄바꿈·`|`·`<` 등을 정리해 한 줄 텍스트로 만든다."""
+    return _escape(" ".join(text.split()))
+
+
+def md_quote(text: str) -> str:
+    """여러 줄 텍스트를 인용 블록으로 만든다. 줄 구조는 유지하고 `<`만 막는다."""
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").strip().split("\n")
+    return "\n".join(f"> {_escape(line)}".rstrip() for line in lines)
+
+
+def _env() -> Environment:
+    env = Environment(
+        loader=PackageLoader("mailbrief", "templates"),
+        autoescape=lambda name: bool(name) and name.endswith(".html.j2"),
+        trim_blocks=True,
+        lstrip_blocks=True,
+        keep_trailing_newline=True,
+    )
+    env.filters["md_line"] = md_line
+    env.filters["md_quote"] = md_quote
+    return env
+
+
+def _item(mail: Mail, result: Result) -> dict:
+    return {
+        "subject": mail.subject,
+        "sender": f"{mail.sender_name} <{mail.sender}>",
+        "received": _display_time(mail.received_at),
+        "summary": result.summary,
+        "deadline": result.deadline,
+        "draft": result.reply_draft,
+    }
+
+
+def render_reports(
+    pairs: list[tuple[Mail, Result]],
+    out_dir: str | Path,
+    report_date: date,
+    source_label: str,
+    backend_label: str,
+) -> tuple[Path, Path]:
+    """report_YYYY-MM-DD.md/.html을 out_dir에 쓰고 두 경로를 돌려준다."""
+    for mail, result in pairs:
+        if mail.id != result.mail_id:
+            raise ValueError(f"메일과 결과가 짝이 아니다: {mail.id!r} / {result.mail_id!r}")
+    ordered = sorted(pairs, key=_sort_key)
+    sections = [
+        {
+            "label": _LABEL[p],
+            "code": p.value,
+            "items": [_item(m, r) for m, r in ordered if r.priority is p],
+        }
+        for p in (Priority.HIGH, Priority.MEDIUM, Priority.LOW)
+    ]
+    context = {
+        "title": f"아침 메일 브리핑 — {report_date.isoformat()}",
+        "unread": sum(1 for mail, _ in pairs if mail.is_unread),
+        "total": len(pairs),
+        "sections": sections,
+        "urgent": sections[0]["items"],
+        "source_label": source_label,
+        "backend_label": backend_label,
+    }
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    env = _env()
+    paths = []
+    for ext in ("md", "html"):
+        path = out / f"report_{report_date.isoformat()}.{ext}"
+        text = env.get_template(f"report.{ext}.j2").render(context)
+        path.write_text(text, encoding="utf-8", newline="\n")
+        paths.append(path)
+    return paths[0], paths[1]
