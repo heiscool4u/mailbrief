@@ -260,7 +260,8 @@ def test_summary_skips_greeting_and_adds_deadline() -> None:
     )
     summary = analyze(mail).summary
     assert "안녕하세요" not in summary
-    assert "첨부한 내년 예산안" in summary
+    assert summary.startswith("첨부한 내년 예산안")
+    assert "예산안 검토 요청" not in summary
     assert summary.endswith("(마감 11/18)")
     assert len(summary) <= SUMMARY_LIMIT
 
@@ -271,7 +272,8 @@ def test_english_summary_skips_hi_line() -> None:
         "Hi Sam,\n\nThe venue needs the signed form by Nov 19.\n\nBest,\nJordan",
     )
     summary = analyze(mail).summary
-    assert summary.startswith("Venue booking: The venue needs")
+    assert summary.startswith("The venue needs the signed form")
+    assert "Venue booking" not in summary
     assert summary.endswith("(due 11/19)")
 
 
@@ -318,3 +320,28 @@ def test_extra_action_needed_is_not_no_action() -> None:
     result = analyze(mail)
     assert result.priority is Priority.MEDIUM
     assert result.reply_draft is not None
+
+
+def test_this_week_weekday_on_sunday_is_not_past() -> None:
+    sunday = date(2026, 11, 15)
+    text = "가능한 시간대를 이번 주 금요일까지 알려 주세요."
+    assert extract_deadline(text, sunday) == "2026-11-20"
+    assert extract_deadline("Please reply by this Friday.", sunday) == "2026-11-20"
+    assert extract_deadline("금요일까지 알려 주세요.", sunday) == "2026-11-20"
+    mail = make_mail("면담 일정", text, received_at="2026-11-15T19:40:00+09:00")
+    result = analyze(mail)
+    assert result.deadline == "2026-11-20"
+    assert result.priority is Priority.MEDIUM
+
+
+def test_past_dates_are_not_deadlines() -> None:
+    assert extract_deadline("서류는 2026-11-10까지 제출", REF) is None
+    assert extract_deadline("2026년 11월 10일까지 제출", REF) is None
+    assert extract_deadline("오늘까지 제출", REF) == "2026-11-16"
+
+
+def test_summary_falls_back_to_subject_without_body_sentence() -> None:
+    assert analyze(make_mail("서버 점검 결과", "")).summary == "서버 점검 결과"
+    assert analyze(make_mail("Weekly sync", "Hi Sam,\n\nThanks,\nJordan")).summary == "Weekly sync"
+    long_thanks = "Thank you for the quick update. Could you share the final numbers?"
+    assert analyze(make_mail("Numbers", long_thanks)).summary.startswith("Could you share")

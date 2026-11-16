@@ -53,10 +53,14 @@ def _future_day(day: int, ref: date) -> date:
 
 
 def _week_day(which: str, weekday: int, ref: date) -> date:
-    """'이번 주/this'는 ref가 속한 주(월요일 시작), '다음 주/next'는 그다음 주."""
-    monday = ref - timedelta(days=ref.weekday())
-    offset = 7 if which in ("다음", "담", "next") else 0
-    return monday + timedelta(days=offset + weekday)
+    """'이번 주/this'는 ref가 속한 주(월요일 시작), '다음 주/next'는 그다음 주.
+
+    '이번 주' 요일이 ref보다 앞서면(일요일에 받은 '이번 주 금요일') 다가오는 해당 요일로 본다.
+    """
+    if which in ("다음", "담", "next"):
+        monday = ref - timedelta(days=ref.weekday())
+        return monday + timedelta(days=7 + weekday)
+    return _upcoming_weekday(weekday, ref)
 
 
 def _upcoming_weekday(weekday: int, ref: date) -> date:
@@ -159,9 +163,11 @@ def extract_deadline(text: str, ref_date: date) -> str | None:
             if not _has_deadline_context(text, m.start(), m.end()):
                 continue
             try:
-                found.append(resolve(m, ref_date))
+                day = resolve(m, ref_date)
             except ValueError:  # 11월 31일, 13/40 같은 없는 날짜는 후보에서 뺀다
                 continue
+            if day >= ref_date:  # 수신일보다 과거인 날짜는 마감으로 쓰지 않는다(당일은 허용)
+                found.append(day)
     return min(found).isoformat() if found else None
 
 
@@ -277,6 +283,8 @@ def _is_filler(sentence: str) -> bool:
 
 def _first_sentence(body: str) -> str:
     for line in body.splitlines():
+        if len(line.strip()) <= 20 and _SIGNOFF.match(line.strip()):
+            break  # 짧은 맺음말 줄 아래는 서명(이름·연락처)이다
         for sentence in re.split(r"(?<=[.!?。])\s+", line.strip()):
             if not _is_filler(sentence):
                 return sentence.strip()
@@ -292,7 +300,7 @@ def _is_korean(text: str) -> bool:
 def _summarize(mail: Mail, deadline: date | None) -> str:
     subject = _SUBJECT_PREFIX.sub("", mail.subject).strip()
     sentence = _first_sentence(mail.body)
-    core = f"{subject}: {sentence}" if subject and sentence else (subject or sentence)
+    core = sentence or subject  # 리포트가 제목을 따로 보여 주므로 본문 문장이 없을 때만 제목
     suffix = ""
     if deadline is not None:
         label = "마감" if _is_korean(mail.subject + mail.body) else "due"
