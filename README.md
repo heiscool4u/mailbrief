@@ -137,4 +137,4 @@ examples/           launchd·cron 아침 실행 예시
 
 ## 라이선스
 
-(제출 전 결정)
+MIT. [`LICENSE`](LICENSE) 참고.
