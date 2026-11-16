@@ -88,6 +88,13 @@ footer { margin-top: 32px; padding-top: 12px; border-top: 1px solid var(--rule);
   .print-draft { display: block; }
 }
 </style>
+{% if feedback %}
+<style>
+.fb { margin: 8px 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.9rem; }
+.fb button { font: inherit; padding: 3px 10px; border: 1px solid var(--rule); background: var(--panel); color: inherit; border-radius: 4px; cursor: pointer; }
+.fb .fixed { color: var(--muted); }
+</style>
+{% endif %}
 </head>
 <body>
 <header>
@@ -115,7 +122,7 @@ footer { margin-top: 32px; padding-top: 12px; border-top: 1px solid var(--rule);
 <section class="sec-{{ s.code | lower }}">
 <h2>{{ s.label }} ({{ s.code }}) · {{ s["items"] | length }}통</h2>
 {% for m in s["items"] %}
-<article>
+<article{% if feedback %} id="m-{{ m.id }}"{% endif %}>
 <h3><span class="tag tag-{{ s.code | lower }}">{{ s.label }}</span>{{ m.subject }}</h3>
 <dl>
 <dt>보낸이</dt><dd>{{ m.sender }}</dd>
@@ -125,6 +132,22 @@ footer { margin-top: 32px; padding-top: 12px; border-top: 1px solid var(--rule);
 <dt>마감</dt><dd>{{ m.deadline }}</dd>
 {% endif %}
 </dl>
+{% if feedback %}
+<form method="post" action="/feedback" class="fb">
+<input type="hidden" name="token" value="{{ feedback.token }}">
+<input type="hidden" name="id" value="{{ m.id }}">
+<span>중요도 정정:</span>
+{% for p in ("HIGH", "MEDIUM", "LOW") if p != s.code %}
+<button name="action" value="{{ p }}">{{ p }}</button>
+{% endfor %}
+{% if m.deadline %}
+<button name="action" value="DEADLINE">마감 틀림</button>
+{% endif %}
+{% if m.fixed %}
+<span class="fixed">정정함: {{ m.fixed | join(", ") }}</span>
+{% endif %}
+</form>
+{% endif %}
 {% if m.draft %}
 <details>
 <summary>회신 초안 보기</summary>

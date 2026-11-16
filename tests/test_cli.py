@@ -39,13 +39,14 @@ def test_default_run_writes_both_reports(tmp_path, capsys):
     assert _run(tmp_path) == 0
     out = capsys.readouterr().out
     files = sorted(p.name for p in (tmp_path / "out").iterdir())
-    assert len(files) == 2
+    assert len(files) == 3  # html, json(사이드카), md
     assert files[0].startswith("report_") and files[0].endswith(".html")
-    assert files[1].endswith(".md")
+    assert files[1].endswith(".json")
+    assert files[2].endswith(".md")
     assert f"처리한 메일: {UNREAD}통" in out
     assert "HIGH" in out and "MEDIUM" in out and "LOW" in out
     assert "백엔드: rules" in out
-    assert str(tmp_path / "out" / files[1]) in out
+    assert str(tmp_path / "out" / files[2]) in out
     assert str(tmp_path / "out" / files[0]) in out
 
 
@@ -264,4 +265,4 @@ def test_module_entry_point_in_subprocess(tmp_path):
     )
     assert proc.returncode == 0, proc.stderr
     assert f"처리한 메일: {UNREAD}통" in proc.stdout
-    assert len(list(out.iterdir())) == 2
+    assert len(list(out.iterdir())) == 3

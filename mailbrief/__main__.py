@@ -6,15 +6,15 @@ import os
 import re
 import sys
 from collections import Counter
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
-from mailbrief import evaluate
+from mailbrief import evaluate, feedback
 from mailbrief.backends.llm import LOCAL_DEFAULT_URL, LLMBackend
 from mailbrief.backends.rules import RulesBackend
 from mailbrief.models import Mail, Priority, Result
-from mailbrief.report import render_reports
+from mailbrief.report import load_sidecar, render_reports, sidecar_paths
 from mailbrief.sources.mock import DEFAULT_PATH, MockSource
 
 _DATE_FORMAT = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -56,6 +56,14 @@ def build_parser() -> argparse.ArgumentParser:
     ev.add_argument("--save", metavar="PATH", help="예측 레코드를 JSON으로 저장")
     ev.add_argument("--from-saved", metavar="PATH", help="저장본에서 지표만 재계산(호출 없음)")
     ev.add_argument("--out", metavar="FILE", help="마크다운 리포트를 파일로 저장")
+    srv = sub.add_parser("serve", help="정정 버튼이 달린 리포트를 로컬(127.0.0.1)에서 연다")
+    srv.add_argument("--out", default="out", metavar="DIR", help="run이 리포트를 쓴 폴더")
+    srv.add_argument("--port", type=int, default=8765, metavar="N", help="포트(기본 8765)")
+    srv.add_argument("--feedback", metavar="PATH", help="정정 기록 파일(기본: 개인 폴더)")
+    wk = sub.add_parser("weekly", help="정정 기록으로 주간 통계를 낸다")
+    wk.add_argument("--out", default="out", metavar="DIR", help="run이 리포트를 쓴 폴더")
+    wk.add_argument("--days", type=_positive_int, default=7, metavar="N", help="기간(일, 기본 7)")
+    wk.add_argument("--feedback", metavar="PATH", help="정정 기록 파일(기본: 개인 폴더)")
     return parser
 
 
@@ -192,9 +200,47 @@ def _cmd_eval(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_serve(args: argparse.Namespace) -> int:
+    from mailbrief.serve import make_server  # 지연 import: serve일 때만
+
+    path = Path(args.feedback) if args.feedback else feedback.default_path()
+    server = make_server(args.port, args.out, path)
+    print(f"정정 화면: http://127.0.0.1:{server.server_port}/  (끝내려면 Ctrl+C)")
+    print(f"정정 기록: {path}")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
+
+
+def _processed_ids(out_dir: str, days: int, today: date) -> set[str]:
+    since = today - timedelta(days=days)
+    ids: set[str] = set()
+    for path in sidecar_paths(out_dir):
+        data = load_sidecar(path)
+        if date.fromisoformat(data["date"]) > since:
+            ids |= {m["id"] for s in data["context"]["sections"] for m in s["items"]}
+    return ids
+
+
+def _cmd_weekly(args: argparse.Namespace) -> int:
+    path = Path(args.feedback) if args.feedback else feedback.default_path()
+    total = len(_processed_ids(args.out, args.days, date.today()))
+    print(feedback.render_weekly(feedback.load(path), total, args.days), end="")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    handler = _cmd_run if args.command == "run" else _cmd_eval
+    handler = {
+        "run": _cmd_run,
+        "eval": _cmd_eval,
+        "serve": _cmd_serve,
+        "weekly": _cmd_weekly,
+    }[args.command]
     try:
         return handler(args)
     except (OSError, ValueError) as exc:

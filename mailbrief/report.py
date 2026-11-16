@@ -1,5 +1,6 @@
 """분류 결과를 아침 요약 리포트(md, html)로 렌더링한다."""
 
+import json
 import re
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -69,6 +70,7 @@ def _env() -> Environment:
 
 def _item(mail: Mail, result: Result) -> dict:
     return {
+        "id": mail.id,
         "subject": mail.subject,
         "sender": f"{mail.sender_name} <{mail.sender}>",
         "received": _display_time(mail.received_at),
@@ -85,7 +87,10 @@ def render_reports(
     source_label: str,
     backend_label: str,
 ) -> tuple[Path, Path]:
-    """report_YYYY-MM-DD.md/.html을 out_dir에 쓰고 두 경로를 돌려준다."""
+    """report_YYYY-MM-DD.md/.html을 out_dir에 쓰고 두 경로를 돌려준다.
+
+    같은 이름의 .json(사이드카)도 쓴다. serve가 정정 버튼 화면을 그릴 때 읽는다.
+    """
     for mail, result in pairs:
         if mail.id != result.mail_id:
             raise ValueError(f"메일과 결과가 짝이 아니다: {mail.id!r} / {result.mail_id!r}")
@@ -116,4 +121,31 @@ def render_reports(
         text = env.get_template(f"report.{ext}.j2").render(context)
         path.write_text(text, encoding="utf-8", newline="\n")
         paths.append(path)
+    sidecar = out / f"report_{report_date.isoformat()}.json"
+    sidecar.write_text(
+        json.dumps({"date": report_date.isoformat(), "context": context}, ensure_ascii=False),
+        encoding="utf-8",
+        newline="\n",
+    )
     return paths[0], paths[1]
+
+
+def sidecar_paths(out_dir: str | Path) -> list[Path]:
+    """out_dir의 사이드카 json을 날짜 순으로 돌려준다."""
+    return sorted(Path(out_dir).glob("report_*.json"))
+
+
+def load_sidecar(path: Path) -> dict:
+    """사이드카를 읽어 {"date", "context"}를 돌려준다."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["context"]["sections"]
+        date.fromisoformat(data["date"])
+    except (ValueError, KeyError, TypeError):
+        raise ValueError(f"리포트 사이드카를 읽을 수 없다: {path}") from None
+    return data
+
+
+def render_html(context: dict) -> str:
+    """사이드카의 context로 html 리포트를 다시 그린다(정정 버튼 포함 여부는 context에 달렸다)."""
+    return _env().get_template("report.html.j2").render(context)
