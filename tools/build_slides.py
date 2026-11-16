@@ -192,13 +192,13 @@ def slide_output(prs, n, total):
     rect(s, MX, Inches(1.75), Inches(7.7), Inches(4.75), fill=PAPER, line=LINE)
     sample = [
         ("아침 메일 브리핑 — 2026-11-16", {"size": 18, "bold": True, "font": FONT}),
-        ("미확인 36통 · 높음 7건 · 보통 11건 · 낮음 18건",
+        ("미확인 36통 · 높음 9건 · 보통 13건 · 낮음 14건",
          {"size": 14, "color": GRAY, "gap": 4}),
         ("오늘 먼저 볼 것", {"size": 16, "bold": True, "gap": 16}),
         ("· 기계학습 응용 과제 2 (11/16 23:59 마감)", {"size": 14, "gap": 6}),
+        ("· 오늘 랩미팅 순서 변경 — 11/16", {"size": 14, "gap": 4}),
         ("· [마감 안내] 최종본(camera-ready) 제출 — 11/17", {"size": 14, "gap": 4}),
-        ("· Review for submission #57 due Nov 17", {"size": 14, "gap": 4}),
-        ("높음 (HIGH) · 7통", {"size": 16, "bold": True, "gap": 16}),
+        ("높음 (HIGH) · 9통", {"size": 16, "bold": True, "gap": 16}),
         ("보낸이 · 수신 시각 · 핵심 용건 · 마감", {"size": 14, "color": GRAY, "gap": 6}),
         ("회신 초안: \"…메일 잘 받았습니다. 내용을 확인해 11월 16일까지 회신드리겠습니다.\"",
          {"size": 14, "gap": 6}),
