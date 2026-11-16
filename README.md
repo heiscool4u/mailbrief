@@ -39,7 +39,7 @@ python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 
 python -m mailbrief run          # mock 40통(미확인 36통) + 규칙 백엔드 → out/report_YYYY-MM-DD.{md,html}
-python -m pytest -q              # 테스트 (196개)
+python -m pytest -q              # 테스트 (197개)
 python -m ruff check .           # 린트
 ```
 
@@ -139,7 +139,7 @@ python -m mailbrief weekly --out out       # 최근 7일 정정 통계
 ```
 mailbrief/          패키지 (sources, backends, report, evaluate, CLI)
 samples/            합성 메일 mails.json(40통)과 정답 labels.json
-tests/              pytest 196개 (네트워크·실제 계정 없이 가짜 객체로)
+tests/              pytest 197개 (네트워크·실제 계정 없이 가짜 객체로)
 tools/gen_mails.py  시드 고정 샘플 생성기
 docs/               DEVLOG.md(개발 기록), eval_results.md(평가), eval/(저장본)
 examples/           launchd·cron 아침 실행 예시
