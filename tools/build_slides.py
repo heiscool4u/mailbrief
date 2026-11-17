@@ -348,7 +348,8 @@ def slide_limits(prs, n, total):
     text(s, Inches(7.1), Inches(1.8), Inches(5.5), Inches(4.5), right, size=16, line_spacing=1.25)
     rect(s, Inches(6.7), Inches(1.9), Emu(12700), Inches(4.0), fill=LINE)
     text(s, MX, Inches(6.4), Inches(11.7), Inches(0.4),
-         "저장소: (제출 시 GitHub URL) · 실행: python -m mailbrief run", size=14, color=GRAY)
+         "저장소: github.com/heiscool4u/mailbrief · 실행: python -m mailbrief run",
+         size=14, color=GRAY)
     add_notes(s, "한계를 숨기지 않고 말한다. 다음 단계는 하지 않은 일의 목록이지 약속이 아니다.")
 
 

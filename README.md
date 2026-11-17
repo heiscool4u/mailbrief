@@ -34,7 +34,7 @@
 파이썬 3.12 이상을 대상으로 합니다. 로컬 검증은 3.14에서만 했고, 3.12는 CI 매트릭스에 넣어 두었지만 아직 GitHub에서 돌려 보지 않았습니다.
 
 ```bash
-git clone <이 저장소 URL> mailbrief && cd mailbrief
+git clone https://github.com/heiscool4u/mailbrief mailbrief && cd mailbrief
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 
