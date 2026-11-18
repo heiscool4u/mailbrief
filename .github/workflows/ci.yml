@@ -27,7 +27,7 @@ jobs:
       - name: Lint
         run: ruff check .
       - name: Test
-        run: pytest -q
+        run: python -m pytest -q
       - name: Smoke run (mock data, rules backend)
         run: python -m mailbrief run --out out
       - name: Check reports exist
