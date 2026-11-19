@@ -49,7 +49,7 @@ python -m ruff check .           # 린트
 
 ```
 python -m mailbrief run [--source {mock,gmail}] [--mock-file PATH]
-                        [--backend {rules,gemini,local}] [--limit N]
+                        [--backend {rules,gemini,local}] [--limit N] [--days N]
                         [--out DIR] [--date YYYY-MM-DD] [--allow-cloud-llm]
 python -m mailbrief eval [--backend ...] [--save FILE] [--from-saved FILE] [--out FILE]
 ```

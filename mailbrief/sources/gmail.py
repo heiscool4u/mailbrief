@@ -196,8 +196,9 @@ def parse_message(raw: dict) -> Mail:
 class GmailSource:
     """읽지 않은 Gmail 메시지를 가져온다. service를 주입하면 인증을 건너뛴다."""
 
-    def __init__(self, service=None) -> None:
+    def __init__(self, service=None, days: int | None = None) -> None:
         self._service = service
+        self._query = "is:unread" if days is None else f"is:unread newer_than:{days}d"
 
     def _get_service(self):
         if self._service is None:
@@ -209,7 +210,7 @@ class GmailSource:
         ids: list[str] = []
         page_token = None
         while limit is None or len(ids) < limit:
-            kwargs = {"userId": "me", "q": "is:unread"}
+            kwargs = {"userId": "me", "q": self._query}
             if limit is not None:
                 kwargs["maxResults"] = limit - len(ids)
             if page_token:

@@ -188,6 +188,12 @@ def test_fetch_unread_paginates_up_to_limit():
     assert len(msgs.get_calls) == 3
 
 
+def test_days_adds_newer_than_to_query():
+    msgs = _fake(PAGES)
+    GmailSource(FakeService(msgs), days=3).fetch_unread(limit=1)
+    assert msgs.list_calls == [{"userId": "me", "q": "is:unread newer_than:3d", "maxResults": 1}]
+
+
 def test_fetch_unread_no_limit_reads_all_pages():
     msgs = _fake(PAGES)
     mails = GmailSource(FakeService(msgs)).fetch_unread()
@@ -230,7 +236,7 @@ def test_http_error_becomes_value_error_without_body(monkeypatch):
         def messages(self):
             return Msgs()
 
-    src = GmailSource.__new__(GmailSource)
+    src = GmailSource()  # 생성만으로는 인증하지 않는다
     monkeypatch.setattr(src, "_get_service", lambda: Svc(), raising=False)
     with pytest.raises(ValueError, match="HTTP 403") as info:
         src.fetch_unread(5)

@@ -42,6 +42,9 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--mock-file", metavar="PATH", help="mock 소스 JSON 경로")
     run.add_argument("--backend", choices=["rules", "gemini", "local"], default="rules")
     run.add_argument("--limit", type=_positive_int, metavar="N", help="처리할 최대 메일 수")
+    run.add_argument(
+        "--days", type=_positive_int, metavar="N", help="최근 N일 안에 받은 메일만(gmail 전용)"
+    )
     run.add_argument("--out", default="out", metavar="DIR", help="리포트 출력 폴더")
     run.add_argument("--date", metavar="YYYY-MM-DD", help="리포트 날짜")
     run.add_argument(
@@ -98,11 +101,11 @@ def _backend_label(name: str, results: list[Result]) -> str:
     return f"{name} ({fallback}통은 rules 폴백)"
 
 
-def _make_source(name: str, mock_file: str | None):
+def _make_source(name: str, mock_file: str | None, days: int | None = None):
     if name == "gmail":
         from mailbrief.sources.gmail import GmailSource  # 지연 import: gmail일 때만
 
-        return GmailSource()
+        return GmailSource(days=days)
     return MockSource(mock_file)
 
 
@@ -132,9 +135,12 @@ def _cmd_run(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
+    if args.days and args.source != "gmail":
+        print("mailbrief: 오류: --days는 --source gmail에서만 쓴다.", file=sys.stderr)
+        return 2
     explicit_date = _parse_date(args.date) if args.date else None
     backend = _make_backend(args.backend)
-    mails = _make_source(args.source, args.mock_file).fetch_unread(args.limit)
+    mails = _make_source(args.source, args.mock_file, args.days).fetch_unread(args.limit)
     results = [backend.analyze(mail) for mail in mails]
     if explicit_date:
         report_date = explicit_date

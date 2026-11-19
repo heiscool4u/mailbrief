@@ -144,8 +144,8 @@ def _install_fake_gmail(monkeypatch, mails):
     calls = []
 
     class FakeGmailSource:
-        def __init__(self):
-            calls.append("init")
+        def __init__(self, days=None):
+            calls.append("init" if days is None else ("init", days))
 
         def fetch_unread(self, limit=None):
             calls.append(("fetch", limit))
@@ -155,6 +155,17 @@ def _install_fake_gmail(monkeypatch, mails):
     module.GmailSource = FakeGmailSource
     monkeypatch.setitem(sys.modules, "mailbrief.sources.gmail", module)
     return calls
+
+
+def test_days_is_passed_to_gmail_source(tmp_path, monkeypatch):
+    calls = _install_fake_gmail(monkeypatch, [_fake_mail("g1", "Schedule check")])
+    assert _run(tmp_path, "--source", "gmail", "--days", "3") == 0
+    assert calls == [("init", 3), ("fetch", None)]
+
+
+def test_days_rejected_for_mock_source(tmp_path, capsys):
+    assert _run(tmp_path, "--days", "3") == 2
+    assert "--days" in capsys.readouterr().err
 
 
 def test_cloud_guard_blocks_gmail_with_gemini(tmp_path, monkeypatch, capsys):
@@ -226,6 +237,9 @@ def test_gmail_not_imported_for_mock(tmp_path, monkeypatch):
 
 def test_gmail_setup_error_is_reported(tmp_path, monkeypatch, capsys):
     class NoCredentials:
+        def __init__(self, days=None):
+            pass
+
         def fetch_unread(self, limit=None):
             raise FileNotFoundError("OAuth 클라이언트 비밀 파일이 없다")
 
