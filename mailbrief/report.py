@@ -12,6 +12,7 @@ from mailbrief.models import Mail, Priority, Result
 _RANK = {Priority.HIGH: 0, Priority.MEDIUM: 1, Priority.LOW: 2}
 _LABEL = {Priority.HIGH: "높음", Priority.MEDIUM: "보통", Priority.LOW: "낮음"}
 _MD_SPECIAL = re.compile(r"([\\|<`])")
+BODY_LIMIT = 2000
 
 
 def _parse_time(value: str) -> datetime:
@@ -77,6 +78,8 @@ def _item(mail: Mail, result: Result) -> dict:
         "summary": result.summary,
         "deadline": result.deadline,
         "draft": result.reply_draft,
+        "priority": result.priority.value,
+        "body": mail.body[:BODY_LIMIT],
     }
 
 
@@ -149,3 +152,20 @@ def load_sidecar(path: Path) -> dict:
 def render_html(context: dict) -> str:
     """사이드카의 context로 html 리포트를 다시 그린다(정정 버튼 포함 여부는 context에 달렸다)."""
     return _env().get_template("report.html.j2").render(context)
+
+
+def render_app(token: str) -> str:
+    """에이전트 화면(빈 껍데기). 데이터는 화면이 /api로 받아 온다."""
+    return _env().get_template("app.html.j2").render(token=token)
+
+
+def iter_items(context: dict) -> list[dict]:
+    """사이드카의 메일 항목을 평평한 목록으로 돌려준다.
+
+    예전 사이드카(priority·body 없음)는 섹션 코드와 빈 본문으로 채운다. 원본은 바꾸지 않는다.
+    """
+    items = []
+    for section in context["sections"]:
+        for item in section["items"]:
+            items.append({"priority": section["code"], "body": "", **item})
+    return items

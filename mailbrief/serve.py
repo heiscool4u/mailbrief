@@ -1,28 +1,39 @@
 """정정 버튼이 달린 리포트를 내 컴퓨터(127.0.0.1)에서만 보여 주는 작은 서버."""
 
 import hmac
+import json
 import secrets
+from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
 from mailbrief import feedback, report
+from mailbrief.agent import Agent, LocalLLM, ToolError
+from mailbrief.categories import classify
+from mailbrief.ics import make_ics
+from mailbrief.state import ARCHIVE, INBOX, State
+from mailbrief.state import default_path as default_state_path
 
 HOST = "127.0.0.1"
 _MAX_BODY = 4096
 
 
 class _Server(ThreadingHTTPServer):
-    def __init__(self, port: int, out_dir: Path, feedback_path: Path):
+    def __init__(self, port: int, out_dir: Path, feedback_path: Path,
+                 state_path: Path | None = None, llm: LocalLLM | None = None):
         super().__init__((HOST, port), _Handler)
         self.out_dir = out_dir
         self.feedback_path = feedback_path
+        self.state_path = state_path or default_state_path()
+        self.llm = llm
         self.token = secrets.token_urlsafe(24)
         self.allowed_hosts = {f"{HOST}:{self.server_port}", f"localhost:{self.server_port}"}
 
 
-def make_server(port: int, out_dir: str | Path, feedback_path: Path) -> _Server:
-    return _Server(port, Path(out_dir), feedback_path)
+def make_server(port: int, out_dir: str | Path, feedback_path: Path,
+                state_path: Path | None = None, llm: LocalLLM | None = None) -> _Server:
+    return _Server(port, Path(out_dir), feedback_path, state_path, llm)
 
 
 def _predicted_priorities(context: dict) -> dict[str, str]:
@@ -69,7 +80,12 @@ class _Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         if not self._host_ok():
             return self._reply(403, "허용되지 않은 주소")
-        if urlsplit(self.path).path != "/":
+        path = urlsplit(self.path).path
+        if path == "/app":
+            return self._reply(200, report.render_app(self.server.token))
+        if path.startswith("/api/"):
+            return self._api("GET", path)
+        if path != "/":
             return self._reply(404, "없는 주소")
         try:
             page = _page(self.server)
@@ -82,7 +98,10 @@ class _Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         if not self._host_ok():
             return self._reply(403, "허용되지 않은 주소")
-        if urlsplit(self.path).path != "/feedback":
+        path = urlsplit(self.path).path
+        if path.startswith("/api/"):
+            return self._api("POST", path)
+        if path != "/feedback":
             return self._reply(404, "없는 주소")
         try:
             length = int(self.headers.get("Content-Length", ""))
@@ -114,5 +133,130 @@ class _Handler(BaseHTTPRequestHandler):
                 self.server.feedback_path, mail_id, feedback.PRIORITY, predicted[mail_id], action
             )
 
+    # ---- 에이전트 화면 API --------------------------------------------------
+    def _json(self, code: int, obj: dict) -> None:
+        self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"),
+                   "application/json; charset=utf-8")
+
+    def _send(self, code: int, data: bytes, ctype: str, headers: dict | None = None) -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _read_json(self) -> dict:
+        try:
+            length = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            raise ValueError("잘못된 요청") from None
+        if not 0 < length <= _MAX_BODY:
+            raise ValueError("잘못된 요청")
+        data = json.loads(self.rfile.read(length).decode("utf-8", "replace"))
+        if not isinstance(data, dict):
+            raise ValueError("잘못된 요청")
+        return data
+
+    def _agent(self) -> tuple[Agent, dict]:
+        paths = report.sidecar_paths(self.server.out_dir)
+        if not paths:
+            raise LookupError("리포트가 없다. 먼저 mailbrief run을 실행한다.")
+        data = report.load_sidecar(paths[-1])
+        items = [dict(i, category=classify(i)) for i in report.iter_items(data["context"])]
+        agent = Agent(items, State(self.server.state_path), self.server.llm,
+                      date.fromisoformat(data["date"]))
+        return agent, data
+
+    def _api(self, method: str, path: str) -> None:
+        token = self.headers.get("X-Mailbrief-Token", "")
+        if not hmac.compare_digest(token, self.server.token):
+            return self._json(403, {"error": "토큰이 맞지 않다. 페이지를 새로 연다."})
+        try:
+            agent, data = self._agent()
+            body = self._read_json() if method == "POST" else {}
+            handler = _ROUTES.get((method, path))
+            if handler is None:
+                return self._json(404, {"error": "없는 주소"})
+            return handler(self, agent, data, body)
+        except LookupError as exc:
+            return self._json(404, {"error": str(exc)})
+        except (ToolError, ValueError, KeyError, TypeError) as exc:
+            return self._json(400, {"error": str(exc)[:200]})
+
+    def _api_mails(self, agent: Agent, data: dict, body: dict) -> None:
+        views = [agent.view(i) for i in agent.items.values()]
+        tabs = [{"key": "all", "label": "전체", "count": sum(v["folder"] == INBOX for v in views)}]
+        for name in dict.fromkeys(v["category"] for v in views):
+            count = sum(v["folder"] == INBOX and v["category"] == name for v in views)
+            tabs.append({"key": "cat:" + name, "label": name, "count": count})
+        tabs.append({"key": "folder:" + ARCHIVE, "label": "보관함",
+                     "count": sum(v["folder"] == ARCHIVE for v in views)})
+        llm = self.server.llm
+        self._json(200, {
+            "date": data["date"], "source": data["context"].get("source_label"),
+            "badge": {"local_only": True, "model": llm.model if llm else None},
+            "tabs": tabs, "mails": views, "briefing": agent.briefing(),
+            "briefing_text": agent.briefing_text(),
+        })
+
+    def _api_mail(self, agent: Agent, data: dict, body: dict) -> None:
+        mail_id = parse_qs(urlsplit(self.path).query).get("id", [""])[0]
+        detail = agent.get_mail(mail_id)
+        detail["draft"] = agent.items[mail_id].get("draft")
+        detail["chips"] = agent.chips(mail_id)
+        self._json(200, detail)
+
+    def _api_chat(self, agent: Agent, data: dict, body: dict) -> None:
+        message = body.get("message")
+        if not isinstance(message, str) or not message.strip():
+            raise ValueError("메시지가 비었다")
+        self._json(200, agent.run(message, body.get("selected_id")))
+
+    def _api_tool(self, agent: Agent, data: dict, body: dict) -> None:
+        """제안 칩 전용. 메일 한 통만 다룬다(일괄 처리 없음)."""
+        tool, mail_id = body.get("tool"), body.get("id")
+        agent.get_mail(mail_id)
+        if tool == "summary":
+            message = "이 메일 요약해줘"
+        elif tool == "draft":
+            message = "이 메일 답장 초안 써줘"
+        elif tool == "ics":
+            message = "이 메일 일정 추가해줘"
+        elif tool == "archive":
+            message = "이 메일 보관해줘"
+        elif tool == "restore":
+            message = "이 메일 받은편지함으로 꺼내줘"
+        else:
+            raise ValueError("모르는 도구")
+        self._json(200, agent.run(message, mail_id) | {"echo": message})
+
+    def _api_undo(self, agent: Agent, data: dict, body: dict) -> None:
+        action_id = body.get("action_id")
+        if action_id is not None and not isinstance(action_id, str):
+            raise ValueError("잘못된 action_id")
+        self._json(200, agent.undo(action_id))
+
+    def _api_ics(self, agent: Agent, data: dict, body: dict) -> None:
+        item = agent.items.get(body.get("id"))
+        if item is None:
+            raise ValueError("이 리포트에 없는 메일이다")
+        text = make_ics(item)
+        self._send(200, text.encode("utf-8"), "text/calendar; charset=utf-8",
+                   {"Content-Disposition": 'attachment; filename="mailbrief.ics"'})
+
     def log_message(self, format: str, *args) -> None:  # noqa: A002 - 기록에 메일 id를 남기지 않는다
         return
+
+
+_ROUTES = {
+    ("GET", "/api/mails"): _Handler._api_mails,
+    ("GET", "/api/mail"): _Handler._api_mail,
+    ("POST", "/api/chat"): _Handler._api_chat,
+    ("POST", "/api/tool"): _Handler._api_tool,
+    ("POST", "/api/undo"): _Handler._api_undo,
+    ("POST", "/api/ics"): _Handler._api_ics,
+}

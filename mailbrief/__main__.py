@@ -207,11 +207,15 @@ def _cmd_eval(args: argparse.Namespace) -> int:
 
 
 def _cmd_serve(args: argparse.Namespace) -> int:
+    from mailbrief.agent import LocalLLM
     from mailbrief.serve import make_server  # 지연 import: serve일 때만
 
     path = Path(args.feedback) if args.feedback else feedback.default_path()
-    server = make_server(args.port, args.out, path)
+    llm = LocalLLM.from_env()
+    server = make_server(args.port, args.out, path, llm=llm)
     print(f"정정 화면: http://127.0.0.1:{server.server_port}/  (끝내려면 Ctrl+C)")
+    print(f"에이전트 화면: http://127.0.0.1:{server.server_port}/app"
+          f"  ({'로컬 LLM ' + llm.model if llm else '규칙 모드'})")
     print(f"정정 기록: {path}")
     try:
         server.serve_forever()

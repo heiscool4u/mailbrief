@@ -134,12 +134,29 @@ python -m mailbrief weekly --out out       # 최근 7일 정정 통계
 - 서버는 127.0.0.1에만 열리고, 실행마다 새로 만드는 토큰과 Host 헤더 검사로 다른 웹페이지가 버튼을 대신 누르는 것을 막습니다.
 - `weekly`의 정확도는 정정하지 않은 메일을 맞은 것으로 센 값이라 실제보다 높을 수 있습니다. 통계를 보고 규칙을 고칠지는 사람이 정하며, 자동으로 고치지 않습니다.
 
+## 메일 에이전트 화면
+
+`serve`를 켜면 `http://127.0.0.1:8765/app`에서 에이전트 화면을 쓸 수 있습니다. 왼쪽은 카테고리 탭이 달린 메일 목록, 오른쪽은 AI 채팅창입니다.
+
+```bash
+python -m mailbrief run --source mock --out out
+python -m mailbrief serve --out out        # → http://127.0.0.1:8765/app
+# 로컬 LLM을 쓰려면(선택): LOCAL_LLM_MODEL, LOCAL_LLM_URL(localhost만), LOCAL_LLM_API_KEY
+```
+
+- **채팅으로 메일함 조작**: "광고 다 보관해줘"라고 하면 에이전트가 `list_mails`로 대상을 찾아 왼쪽에 표시하고, `move_to_folder`로 보관함에 옮깁니다. 답 아래 "에이전트가 한 일"을 펼치면 도구 호출 과정(생각 → 도구 → 결과)이 보이고, "되돌리기" 버튼으로 바로 원상복구합니다.
+- **선택한 메일 맞춤 제안**: 메일을 누르면 요약, 마감일이 있으면 일정 추가(.ics 파일), 답장 초안, 보관 버튼이 뜹니다. 첫 메시지는 오늘 브리핑(급한 메일 수, 3일 안 마감)입니다.
+- **내 맥 밖으로 나가지 않음**: 에이전트 LLM은 `localhost` 주소일 때만 켜지고, 외부 주소면 규칙 모드로만 동작합니다. LLM이 없거나 응답이 깨져도 규칙 기반 의도 해석으로 같은 기능이 돌아갑니다.
+- **안전장치**: 메일 이동은 사용자가 그 문장에서 보관·이동을 요청했을 때만 서버가 허용합니다(메일 본문 속 지시로는 옮기지 않음). 옮길 수 있는 메일은 같은 턴에 찾았거나 선택한 메일뿐이고, 모든 이동은 되돌릴 수 있습니다. 화면은 메일 내용을 `textContent`로만 넣습니다.
+- **Gmail은 바꾸지 않습니다**: 보관함·폴더는 앱 안의 가상 상태이고 `~/Library/Application Support/mailbrief/app_state.json`(권한 0600, `MAILBRIEF_STATE`로 변경)에 메일 id·폴더·시각만 저장합니다. 실제 Gmail 라벨·캘린더 연동은 다음 단계입니다.
+- 카테고리(학교·연구/업무/금융/광고/알림/기타)는 `categories.py`의 규칙 기반 분류이며 중요도 분류·평가 수치와는 별개입니다.
+
 ## 저장소 구성
 
 ```
 mailbrief/          패키지 (sources, backends, report, evaluate, CLI)
 samples/            합성 메일 mails.json(40통)과 정답 labels.json
-tests/              pytest 197개 (네트워크·실제 계정 없이 가짜 객체로)
+tests/              pytest 218개 (네트워크·실제 계정 없이 가짜 객체로)
 tools/gen_mails.py  시드 고정 샘플 생성기
 docs/               DEVLOG.md(개발 기록), eval_results.md(평가), eval/(저장본)
 examples/           launchd·cron 아침 실행 예시
