@@ -118,12 +118,26 @@ def test_rules_archive_ads_then_undo(tmp_path):
     assert len(u["effects"]["undone"]) == 2 and agent.state.folder_of("a1") == "inbox"
 
 
+def test_rules_trash_and_restore(tmp_path):
+    agent = _agent(tmp_path)
+    r = agent.run("광고 삭제해줘")
+    assert sorted(m["id"] for m in r["effects"]["moved"]) == ["a1", "a2"]
+    assert agent.state.folder_of("a1") == "trash"
+    assert "restore" in agent.chips("a1") and "trash" not in agent.chips("a1")
+    assert agent.run("휴지통 메일 보여줘")["effects"]["moved"] == []
+    r = agent.run("이 메일 받은편지함으로 꺼내줘", "a1")
+    assert [m["id"] for m in r["effects"]["moved"]] == ["a1"]
+    assert agent.state.folder_of("a2") == "trash"
+    agent.run("휴지통에서 꺼내줘")
+    assert agent.state.folder_of("a2") == "inbox"
+
+
 def test_rules_selected_mail_actions(tmp_path):
     agent = _agent(tmp_path)
     assert agent.run("이 메일 일정 추가해줘", "s1")["effects"]["ics"] == "s1"
     assert "draft" in agent.run("이 메일 답장 초안 써줘", "s1")["effects"]
     assert agent.run("이 메일 보관해줘", "s1")["effects"]["moved"][0]["id"] == "s1"
-    assert agent.chips("s1") == ["summary", "ics", "draft", "restore"]
+    assert agent.chips("s1") == ["summary", "ics", "draft", "restore", "trash"]
 
 
 def test_rules_queries_do_not_move(tmp_path):

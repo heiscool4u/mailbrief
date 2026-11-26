@@ -17,13 +17,14 @@ from urllib.parse import urlsplit
 
 from mailbrief.backends.llm import LOCAL_DEFAULT_URL, _neutralize, extract_json, http_post
 from mailbrief.categories import CATEGORIES
-from mailbrief.state import ARCHIVE, INBOX, State
+from mailbrief.state import ARCHIVE, INBOX, TRASH, State
 
 MAX_STEPS = 4
 MAX_MESSAGE = 500
 DUE_SOON_DAYS = 3
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 _MOVE = re.compile(r"(보관해|보관하|치워|옮겨|옮기|이동|archive|move)", re.I)
+_TRASH = re.compile(r"(휴지통(으로|에\s*넣|에\s*버)|삭제|지워|버려|trash|delete)", re.I)
 _RESTORE = re.compile(r"(꺼내|복원|되살|받은\s*편지함으로|inbox로|restore)", re.I)
 _UNDO = re.compile(r"(되돌|취소|원래대로|undo)", re.I)
 _THIS = re.compile(r"(이\s*메일|이거|이것|이건|선택한|this)", re.I)
@@ -34,6 +35,9 @@ _CATEGORY_WORDS = [
     ("학교·연구", re.compile(r"(학교|연구|논문|과제|수업|랩)")),
     ("업무", re.compile(r"(업무|회의|프로젝트|팀)")),
 ]
+
+
+_FOLDER_NAME = {INBOX: "받은편지함", ARCHIVE: "보관함", TRASH: "휴지통"}
 
 
 class ToolError(Exception):
@@ -79,10 +83,11 @@ SYSTEM_PROMPT = "\n".join([
     '- list_mails(category, priority, folder, query, has_deadline, due_within_days): '
     '조건에 맞는 메일 id 목록(due_within_days=N은 오늘부터 N일 안 마감). '
     f"category는 {'/'.join(CATEGORIES)}, priority는 HIGH/MEDIUM/LOW, "
-    "folder 기본 inbox(보관함은 archive).",
+    "folder 기본 inbox(보관함은 archive, 휴지통은 trash).",
     "- get_mail(id): 메일 한 통의 정보와 본문 일부.",
     "- summarize(id): 메일 한 통 요약.",
-    "- move_to_folder(ids, folder): 메일을 폴더로 옮긴다(archive=보관, inbox=받은편지함). "
+    "- move_to_folder(ids, folder): 메일을 폴더로 옮긴다"
+    "(archive=보관, trash=휴지통, inbox=받은편지함). "
     "반드시 같은 턴에 list_mails로 찾은 id나 선택한 메일만 옮긴다.",
     "- undo(): 마지막 이동을 되돌린다.",
     "- make_ics(id): 마감일을 캘린더 일정 파일로 만든다.",
@@ -101,7 +106,8 @@ class _Turn:
     def __init__(self, message: str, selected_id: str | None):
         self.message = message
         self.selected_id = selected_id
-        self.allow_move = bool(_MOVE.search(message) or _RESTORE.search(message))
+        self.allow_move = bool(_MOVE.search(message) or _TRASH.search(message)
+                               or _RESTORE.search(message))
         self.listed: set[str] = set()
         self.trace: list[dict] = []
         self.effects: dict = {"highlight": [], "moved": [], "action_id": None}
@@ -309,9 +315,12 @@ class Agent:
 
     def _rules_move(self, turn: _Turn, filters: dict, target: str | None) -> str:
         restore = bool(_RESTORE.search(turn.message))
-        dest = INBOX if restore else ARCHIVE
-        if filters or restore:
-            query = dict(filters, folder=ARCHIVE if restore else filters.get("folder", INBOX))
+        dest = INBOX if restore else TRASH if _TRASH.search(turn.message) else ARCHIVE
+        if target and _THIS.search(turn.message):
+            ids = [target]
+        elif filters or restore:
+            source = filters.get("folder", ARCHIVE if restore else INBOX)
+            query = dict(filters, folder=source)
             ids = self.call(turn, "list_mails", query, "옮길 메일 찾기")["ids"]
         elif target:
             ids = [target]
@@ -319,12 +328,14 @@ class Agent:
             return "어떤 메일을 옮길지 알려 주세요. 예: \"광고 다 보관해줘\""
         if not ids:
             return "조건에 맞는 메일이 없습니다."
+        name = _FOLDER_NAME[dest]
         r = self.call(turn, "move_to_folder", {"ids": ids, "folder": dest},
-                      f"{len(ids)}통을 {'받은편지함' if restore else '보관함'}으로")
+                      f"{len(ids)}통을 {name}(으)로")
         if "error" in r:
             return r["error"]
-        where = "받은편지함으로 꺼냈습니다" if restore else "보관함으로 옮겼습니다"
-        return f"{len(r['moves'])}통을 {where}. 되돌리려면 '되돌려줘'라고 하세요."
+        verb = "꺼냈습니다" if restore else "옮겼습니다"
+        return f"{len(r['moves'])}통을 {name}{'으로' if dest == INBOX else '로'} {verb}. " \
+            "되돌리려면 '되돌려줘'라고 하세요."
 
     def _list_reply(self, ids: list[str]) -> str:
         if not ids:
@@ -359,7 +370,8 @@ class Agent:
             chips.append("ics")
         if item.get("draft") or item.get("priority") in ("HIGH", "MEDIUM"):
             chips.append("draft")
-        chips.append("archive" if self.state.folder_of(mail_id) == INBOX else "restore")
+        folder = self.state.folder_of(mail_id)
+        chips += {INBOX: ["archive", "trash"], TRASH: ["restore"]}.get(folder, ["restore", "trash"])
         return chips
 
 
@@ -380,6 +392,8 @@ def _parse_filters(msg: str) -> dict:
             filters["has_deadline"] = True
     if re.search(r"보관함(에서|에\s*있|의|\s*메일)", msg):
         filters["folder"] = ARCHIVE
+    elif re.search(r"휴지통(에서|에\s*있|의|\s*메일)", msg):
+        filters["folder"] = TRASH
     return filters
 
 

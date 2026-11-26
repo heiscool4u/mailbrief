@@ -132,7 +132,7 @@ form button { border: 0; background: var(--accent); color: #fff; border-radius: 
 const TOKEN = document.querySelector('meta[name="token"]').content;
 const S = { data: null, tab: "all", selected: null, open: null, busy: false };
 const CHIP_LABEL = { summary: "요약", ics: "📅 일정 추가", draft: "✉️ 답장 초안",
-  archive: "🗂 보관", restore: "↩︎ 받은편지함으로" };
+  archive: "🗂 보관", trash: "🗑 휴지통", restore: "↩︎ 받은편지함으로" };
 const $ = (id) => document.getElementById(id);
 
 function el(tag, props, ...kids) {

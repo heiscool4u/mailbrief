@@ -12,6 +12,7 @@ from pathlib import Path
 
 INBOX = "inbox"
 ARCHIVE = "archive"
+TRASH = "trash"
 HISTORY_LIMIT = 50
 _FOLDER = re.compile(r"^[\w가-힣·\- ]{1,30}$")
 

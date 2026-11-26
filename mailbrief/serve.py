@@ -12,7 +12,7 @@ from mailbrief import feedback, report
 from mailbrief.agent import Agent, LocalLLM, ToolError
 from mailbrief.categories import classify
 from mailbrief.ics import make_ics
-from mailbrief.state import ARCHIVE, INBOX, State
+from mailbrief.state import ARCHIVE, INBOX, TRASH, State
 from mailbrief.state import default_path as default_state_path
 
 HOST = "127.0.0.1"
@@ -193,8 +193,9 @@ class _Handler(BaseHTTPRequestHandler):
         for name in dict.fromkeys(v["category"] for v in views):
             count = sum(v["folder"] == INBOX and v["category"] == name for v in views)
             tabs.append({"key": "cat:" + name, "label": name, "count": count})
-        tabs.append({"key": "folder:" + ARCHIVE, "label": "보관함",
-                     "count": sum(v["folder"] == ARCHIVE for v in views)})
+        for folder, label in ((ARCHIVE, "보관함"), (TRASH, "휴지통")):
+            tabs.append({"key": "folder:" + folder, "label": label,
+                         "count": sum(v["folder"] == folder for v in views)})
         llm = self.server.llm
         self._json(200, {
             "date": data["date"], "source": data["context"].get("source_label"),
@@ -228,6 +229,8 @@ class _Handler(BaseHTTPRequestHandler):
             message = "이 메일 일정 추가해줘"
         elif tool == "archive":
             message = "이 메일 보관해줘"
+        elif tool == "trash":
+            message = "이 메일 휴지통으로 옮겨줘"
         elif tool == "restore":
             message = "이 메일 받은편지함으로 꺼내줘"
         else:
