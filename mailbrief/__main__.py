@@ -214,8 +214,10 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     llm = LocalLLM.from_env()
     server = make_server(args.port, args.out, path, llm=llm)
     print(f"정정 화면: http://127.0.0.1:{server.server_port}/  (끝내려면 Ctrl+C)")
-    print(f"에이전트 화면: http://127.0.0.1:{server.server_port}/app"
-          f"  ({'로컬 LLM ' + llm.model if llm else '규칙 모드'})")
+    active = server.llm
+    mode = f"{'로컬' if active.local else '외부'} LLM {active.model}" if active else "규칙 모드"
+    print(f"에이전트 화면: http://127.0.0.1:{server.server_port}/app  ({mode})")
+    print(f"설정 화면: http://127.0.0.1:{server.server_port}/settings")
     print(f"정정 기록: {path}")
     try:
         server.serve_forever()

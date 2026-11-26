@@ -11,10 +11,11 @@ import pytest
 
 from mailbrief import report
 from mailbrief.__main__ import main
-from mailbrief.agent import Agent, LocalLLM
+from mailbrief.agent import Agent, LocalLLM, RemoteLLM
 from mailbrief.categories import classify
 from mailbrief.ics import make_ics
 from mailbrief.serve import make_server
+from mailbrief.settings import Settings
 from mailbrief.state import State
 
 TODAY = date(2026, 11, 16)
@@ -231,7 +232,8 @@ def test_iter_items_fills_old_sidecar_fields():
 def server(tmp_path):
     out = tmp_path / "out"
     assert main(["run", "--out", str(out), "--date", "2026-11-17"]) == 0
-    srv = make_server(0, out, tmp_path / "fb.jsonl", tmp_path / "state.json")
+    srv = make_server(0, out, tmp_path / "fb.jsonl", tmp_path / "state.json",
+                      settings_path=tmp_path / "settings.json", keystore=FakeKeys())
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield srv
     srv.shutdown()
@@ -313,3 +315,73 @@ def test_api_mark_move_and_custom_folder(server):
     assert _call(server, "POST", "/api/move", {"id": mid, "folder": "../etc"})[0] == 400
     undo = _call(server, "POST", "/api/undo", {"action_id": r["action_id"]})
     assert json.loads(undo[1])["undone"]
+
+
+class FakeKeys:
+    def __init__(self):
+        self.keys = {}
+
+    def get(self, provider):
+        return self.keys.get(provider)
+
+    def set(self, provider, key):
+        self.keys[provider] = key
+
+    def delete(self, provider):
+        self.keys.pop(provider, None)
+
+
+def test_settings_validate_and_hide_key(tmp_path):
+    path = tmp_path / "settings.json"
+    s = Settings(path, FakeKeys())
+    with pytest.raises(ValueError):
+        s.update({"provider": "anthropic"})  # 외부 전송 동의 없음
+    with pytest.raises(ValueError):
+        s.update({"email": "not-an-email"})
+    s.update({"provider": "anthropic", "remote_consent": True, "signature": "홍길동 드림",
+              "api_keys": {"anthropic": "sk-ant-test-1234567890abcd"}})
+    view = s.public()
+    assert view["keys"]["anthropic"] == {"set": True, "hint": "…abcd"}
+    assert "sk-ant" not in path.read_text() and stat.S_IMODE(os.stat(path).st_mode) == 0o600
+    assert Settings(path, FakeKeys()).data["signature"] == "홍길동 드림"
+
+
+def test_remote_llm_payload_shapes():
+    sent = []
+
+    def transport(url, headers, payload, timeout):
+        sent.append((url, headers, payload))
+        if "anthropic" in url:
+            return {"content": [{"type": "text", "text": "OK"}]}
+        return {"choices": [{"message": {"content": "OK"}}]}
+
+    msgs = [{"role": "system", "content": "sys"}, {"role": "user", "content": "hi"}]
+    assert RemoteLLM("anthropic", "m", "k", transport).chat(msgs) == "OK"
+    url, headers, payload = sent[-1]
+    assert headers["x-api-key"] == "k" and payload["system"] == "sys"
+    assert payload["messages"] == [{"role": "user", "content": "hi"}]
+    RemoteLLM("openai", "m", "k", transport).chat(msgs)
+    assert "max_completion_tokens" in sent[-1][2] and sent[-1][0].startswith("https://api.openai.com/")
+    RemoteLLM("gemini", "m", "k", transport).chat(msgs)
+    assert "generativelanguage.googleapis.com" in sent[-1][0]
+    with pytest.raises(ValueError):
+        RemoteLLM("evil", "m", "k", transport)
+
+
+def test_api_settings_switch_provider_and_signature(server):
+    status, page = _call(server, "GET", "/settings", token=False)
+    assert status == 200 and server.token in page
+    assert _call(server, "GET", "/api/settings", token=False)[0] == 403
+    body = {"provider": "openai", "remote_consent": True, "signature": "홍길동 드림",
+            "api_keys": {"openai": "sk-proj-abcdefghijklmnop"}}
+    view = json.loads(_call(server, "POST", "/api/settings", body)[1])
+    assert view["keys"]["openai"]["set"] and "sk-proj" not in json.dumps(view)
+    assert view["active"] == {"model": "gpt-4o-mini", "local": False}
+    badge = json.loads(_call(server, "GET", "/api/mails")[1])["badge"]
+    assert badge["local_only"] is False
+    server.llm = None  # 실제 외부 호출을 막고 규칙 모드로 초안 확인
+    mid = json.loads(_call(server, "GET", "/api/mails")[1])["mails"][0]["id"]
+    r = json.loads(_call(server, "POST", "/api/tool", {"tool": "draft", "id": mid})[1])
+    assert r["effects"]["draft"]["draft"].endswith("홍길동 드림")
+    assert _call(server, "POST", "/api/settings", {"provider": "x"})[0] == 400
+    assert _call(server, "POST", "/api/settings/test", {})[0] == 400

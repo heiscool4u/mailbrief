@@ -149,6 +149,8 @@ python -m mailbrief serve --out out        # → http://127.0.0.1:8765/app
 - **내 맥 밖으로 나가지 않음**: 에이전트 LLM은 `localhost` 주소일 때만 켜지고, 외부 주소면 규칙 모드로만 동작합니다. LLM이 없거나 응답이 깨져도 규칙 기반 의도 해석으로 같은 기능이 돌아갑니다.
 - **안전장치**: 메일 이동은 사용자가 그 문장에서 보관·이동을 요청했을 때만 서버가 허용합니다(메일 본문 속 지시로는 옮기지 않음). 옮길 수 있는 메일은 같은 턴에 찾았거나 선택한 메일뿐이고, 모든 이동은 되돌릴 수 있습니다. 화면은 메일 내용을 `textContent`로만 넣습니다.
 - **Gmail은 바꾸지 않습니다**: 보관함·휴지통은 앱 안의 가상 상태이고 `~/Library/Application Support/mailbrief/app_state.json`(권한 0600, `MAILBRIEF_STATE`로 변경)에 메일 id·폴더·시각만 저장합니다. 실제 Gmail 라벨·캘린더 연동은 다음 단계입니다.
+- **메일 줄 버튼**: 메일을 펼치면 별표·중요 표시·읽지 않음·보관·폴더 이동(새 폴더 만들기)·삭제 버튼이 나오고, 옮긴 뒤 아래 알림의 "실행취소"로 되돌립니다. 별표·중요 탭이 따로 있습니다.
+- **설정 화면(`/settings`)**: AI 연결(로컬 LLM 기본, Claude·ChatGPT·Gemini API는 외부 전송 동의 후 선택), 답장 서명, 표시 이름·이메일, Google 연결 상태·해제. API 키는 macOS 키체인에만 저장하고 화면에는 끝 4자리만 보입니다. 비밀번호는 받지 않습니다(Gmail은 OAuth). 외부 API를 쓰는 동안 배지가 "☁️ 외부 AI 사용 중"으로 바뀝니다. 설정 파일은 `~/Library/Application Support/mailbrief/settings.json`(0600, `MAILBRIEF_SETTINGS`로 변경).
 - 카테고리(학교·연구/업무/금융/광고/알림/기타)는 `categories.py`의 규칙 기반 분류이며 중요도 분류·평가 수치와는 별개입니다.
 
 ## 저장소 구성
@@ -156,7 +158,7 @@ python -m mailbrief serve --out out        # → http://127.0.0.1:8765/app
 ```
 mailbrief/          패키지 (sources, backends, report, evaluate, CLI)
 samples/            합성 메일 mails.json(40통)과 정답 labels.json
-tests/              pytest 221개 (네트워크·실제 계정 없이 가짜 객체로)
+tests/              pytest 224개 (네트워크·실제 계정 없이 가짜 객체로)
 tools/gen_mails.py  시드 고정 샘플 생성기
 docs/               DEVLOG.md(개발 기록), eval_results.md(평가), eval/(저장본)
 examples/           launchd·cron 아침 실행 예시

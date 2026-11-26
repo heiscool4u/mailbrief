@@ -2,16 +2,20 @@
 
 import hmac
 import json
+import os
 import secrets
+import time
 from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
 from mailbrief import feedback, report
-from mailbrief.agent import Agent, LocalLLM, ToolError
+from mailbrief.agent import LOCAL_DEFAULT_URL, Agent, LocalLLM, RemoteLLM, ToolError
 from mailbrief.categories import classify
 from mailbrief.ics import make_ics
+from mailbrief.settings import REMOTE, Settings
+from mailbrief.settings import default_path as default_settings_path
 from mailbrief.state import ARCHIVE, INBOX, MARKS, TRASH, State
 from mailbrief.state import default_path as default_state_path
 
@@ -21,19 +25,38 @@ _MAX_BODY = 4096
 
 class _Server(ThreadingHTTPServer):
     def __init__(self, port: int, out_dir: Path, feedback_path: Path,
-                 state_path: Path | None = None, llm: LocalLLM | None = None):
+                 state_path: Path | None = None, llm: LocalLLM | None = None,
+                 settings_path: Path | None = None, keystore=None):
         super().__init__((HOST, port), _Handler)
         self.out_dir = out_dir
         self.feedback_path = feedback_path
         self.state_path = state_path or default_state_path()
-        self.llm = llm
+        self.env_llm = llm  # 시작할 때 환경변수로 받은 로컬 LLM
+        self.settings = Settings(settings_path or default_settings_path(), keystore)
+        self.llm = self.make_llm()
         self.token = secrets.token_urlsafe(24)
         self.allowed_hosts = {f"{HOST}:{self.server_port}", f"localhost:{self.server_port}"}
 
 
+    def make_llm(self) -> LocalLLM | RemoteLLM | None:
+        """설정대로 LLM을 만든다. 외부 API는 키가 있을 때만, 없으면 규칙 모드(None)."""
+        provider = self.settings.data["provider"]
+        if provider in REMOTE:
+            key = self.settings.keystore.get(provider)
+            return RemoteLLM(provider, self.settings.model(provider), key) if key else None
+        model = self.settings.data["models"].get("local")
+        if not model:
+            return self.env_llm
+        env = self.env_llm
+        url = env.base_url if env else os.environ.get("LOCAL_LLM_URL") or LOCAL_DEFAULT_URL
+        key = env.api_key if env else os.environ.get("LOCAL_LLM_API_KEY")
+        return LocalLLM(url, model, key or None)
+
+
 def make_server(port: int, out_dir: str | Path, feedback_path: Path,
-                state_path: Path | None = None, llm: LocalLLM | None = None) -> _Server:
-    return _Server(port, Path(out_dir), feedback_path, state_path, llm)
+                state_path: Path | None = None, llm: LocalLLM | None = None,
+                settings_path: Path | None = None, keystore=None) -> _Server:
+    return _Server(port, Path(out_dir), feedback_path, state_path, llm, settings_path, keystore)
 
 
 def _predicted_priorities(context: dict) -> dict[str, str]:
@@ -83,6 +106,8 @@ class _Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == "/app":
             return self._reply(200, report.render_app(self.server.token))
+        if path == "/settings":
+            return self._reply(200, report.render_settings(self.server.token))
         if path.startswith("/api/"):
             return self._api("GET", path)
         if path != "/":
@@ -168,7 +193,7 @@ class _Handler(BaseHTTPRequestHandler):
         data = report.load_sidecar(paths[-1])
         items = [dict(i, category=classify(i)) for i in report.iter_items(data["context"])]
         agent = Agent(items, State(self.server.state_path), self.server.llm,
-                      date.fromisoformat(data["date"]))
+                      date.fromisoformat(data["date"]), self.server.settings.data["signature"])
         return agent, data
 
     def _api(self, method: str, path: str) -> None:
@@ -176,6 +201,9 @@ class _Handler(BaseHTTPRequestHandler):
         if not hmac.compare_digest(token, self.server.token):
             return self._json(403, {"error": "토큰이 맞지 않다. 페이지를 새로 연다."})
         try:
+            if (method, path) in _SETTINGS_ROUTES:
+                body = self._read_json() if method == "POST" else {}
+                return _SETTINGS_ROUTES[(method, path)](self, body)
             agent, data = self._agent()
             body = self._read_json() if method == "POST" else {}
             handler = _ROUTES.get((method, path))
@@ -184,7 +212,7 @@ class _Handler(BaseHTTPRequestHandler):
             return handler(self, agent, data, body)
         except LookupError as exc:
             return self._json(404, {"error": str(exc)})
-        except (ToolError, ValueError, KeyError, TypeError) as exc:
+        except (ToolError, ValueError, KeyError, TypeError, OSError) as exc:
             return self._json(400, {"error": str(exc)[:200]})
 
     def _api_mails(self, agent: Agent, data: dict, body: dict) -> None:
@@ -204,7 +232,8 @@ class _Handler(BaseHTTPRequestHandler):
         llm = self.server.llm
         self._json(200, {
             "date": data["date"], "source": data["context"].get("source_label"),
-            "badge": {"local_only": True, "model": llm.model if llm else None},
+            "badge": {"local_only": llm is None or llm.local, "model": llm.model if llm else None,
+                      "provider": self.server.settings.data["provider"]},
             "tabs": tabs, "mails": views, "folders": custom, "briefing": agent.briefing(),
             "briefing_text": agent.briefing_text(),
         })
@@ -277,6 +306,67 @@ def _api_move(self: _Handler, agent: Agent, data: dict, body: dict) -> None:
     action = agent.state.move([body["id"]], folder.strip(), set(agent.items))
     self._json(200, {"action_id": action["action_id"], "moves": action["moves"]})
 
+
+def _gmail_token() -> Path:
+    """gmail.py와 같은 규칙으로 찾은 Google 연결 토큰 파일."""
+    return Path(os.environ.get("GMAIL_TOKEN", "token.json"))
+
+
+def _settings_view(self: _Handler) -> dict:
+    view = self.server.settings.public()
+    if not self.server.settings.data["models"].get("local"):
+        view["models"]["local"] = self.server.env_llm.model if self.server.env_llm else ""
+    token = _gmail_token()
+    view["google"] = {"connected": token.is_file(), "file": token.name}
+    llm = self.server.llm
+    view["active"] = {"model": llm.model if llm else None, "local": llm is None or llm.local}
+    return view
+
+
+def _api_settings_get(self: _Handler, body: dict) -> None:
+    self._json(200, _settings_view(self))
+
+
+def _api_settings_save(self: _Handler, body: dict) -> None:
+    self.server.settings.update(body)
+    self.server.llm = self.server.make_llm()
+    self._json(200, _settings_view(self))
+
+
+def _api_settings_test(self: _Handler, body: dict) -> None:
+    """지금 설정된 AI에 짧은 문장 하나를 보내 연결을 확인한다."""
+    llm = self.server.llm
+    if llm is None:
+        raise ValueError("연결된 AI가 없다(규칙 모드). 모델이나 API 키를 확인한다.")
+    start = time.monotonic()
+    try:
+        reply = llm.chat([{"role": "user", "content": "연결 확인입니다. OK라고만 답하세요."}], 20)
+    except Exception as exc:  # noqa: BLE001 - 원인을 짧게 보여 주고 끝낸다
+        raise ValueError(f"연결 실패: {type(exc).__name__} {str(exc)[:80]}") from None
+    self._json(200, {"ok": True, "reply": (reply or "")[:40], "model": llm.model,
+                     "seconds": round(time.monotonic() - start, 1)})
+
+
+def _api_google_disconnect(self: _Handler, body: dict) -> None:
+    """Google 연결 토큰을 지운다. 다시 연결하려면 mailbrief run --source gmail."""
+    token = _gmail_token()
+    if token.is_file():
+        try:
+            data = json.loads(token.read_text(encoding="utf-8"))
+        except ValueError:
+            data = {}
+        if not isinstance(data, dict) or "refresh_token" not in data and "token" not in data:
+            raise ValueError("Google 토큰 파일이 아니라서 지우지 않았다")
+        token.unlink()
+    self._json(200, _settings_view(self))
+
+
+_SETTINGS_ROUTES = {
+    ("GET", "/api/settings"): _api_settings_get,
+    ("POST", "/api/settings"): _api_settings_save,
+    ("POST", "/api/settings/test"): _api_settings_test,
+    ("POST", "/api/google/disconnect"): _api_google_disconnect,
+}
 
 _ROUTES = {
     ("GET", "/api/mails"): _Handler._api_mails,

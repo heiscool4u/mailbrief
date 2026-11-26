@@ -159,6 +159,11 @@ def render_app(token: str) -> str:
     return _env().get_template("app.html.j2").render(token=token)
 
 
+def render_settings(token: str) -> str:
+    """환경설정 화면(빈 껍데기). 값은 화면이 /api/settings로 받아 온다."""
+    return _env().get_template("settings.html.j2").render(token=token)
+
+
 def iter_items(context: dict) -> list[dict]:
     """사이드카의 메일 항목을 평평한 목록으로 돌려준다.
 

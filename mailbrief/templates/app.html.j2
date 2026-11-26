@@ -27,6 +27,7 @@ body { margin: 0; background: var(--bg); color: var(--ink);
   font: 14px/1.5 -apple-system, "Apple SD Gothic Neo", "Pretendard", system-ui, sans-serif; }
 header { display: flex; align-items: baseline; gap: 12px; padding: 14px 20px 10px; }
 header h1 { font-size: 17px; margin: 0; letter-spacing: -.01em; }
+header .gear { margin-left: auto; color: var(--accent); text-decoration: none; font-size: 13px; }
 header .meta { color: var(--muted); font-size: 12px; }
 main { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); gap: 14px;
   padding: 0 20px 20px; height: calc(100vh - 52px); }
@@ -86,6 +87,7 @@ main { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr
 .chat-head { padding: 12px 14px; border-bottom: 1px solid var(--line); display: flex;
   justify-content: space-between; align-items: center; gap: 8px; }
 .chat-head strong { font-size: 15px; }
+.badge.remote { color: var(--mid); background: var(--mid-soft); }
 .badge { font-size: 11px; color: var(--accent); background: var(--accent-soft); border-radius: 999px;
   padding: 3px 9px; white-space: nowrap; }
 .log { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
@@ -129,7 +131,7 @@ form button { border: 0; background: var(--accent); color: #fff; border-radius: 
 </style>
 </head>
 <body>
-<header><h1>메일 브리핑 에이전트</h1><span class="meta" id="meta"></span></header>
+<header><h1>메일 브리핑 에이전트</h1><span class="meta" id="meta"></span><a class="gear" href="/settings">⚙️ 설정</a></header>
 <main>
   <section class="pane" aria-label="메일 목록">
     <nav class="tabs" id="tabs" role="tablist"></nav>
@@ -422,7 +424,9 @@ $("form").addEventListener("submit", (e) => {
   try { await load(); } catch (e) { say("bot", e.message); return; }
   const d = S.data;
   $("meta").textContent = `${d.date} · ${d.source || ""}`;
-  $("badge").textContent = d.badge.model ? `🔒 내 맥 밖으로 안 나감 · ${d.badge.model}` : "🔒 내 맥 밖으로 안 나감 · 규칙 모드";
+  $("badge").textContent = !d.badge.model ? "🔒 내 맥 밖으로 안 나감 · 규칙 모드"
+    : d.badge.local_only ? `🔒 내 맥 밖으로 안 나감 · ${d.badge.model}` : `☁️ 외부 AI 사용 중 · ${d.badge.model}`;
+  $("badge").classList.toggle("remote", !d.badge.local_only);
   briefing();
   $("sugg").replaceChildren(...["광고 다 보관해줘", "마감 있는 메일 보여줘", "급한 메일만", "되돌려줘"].map((t) =>
     el("button", { class: "chip", type: "button", text: t, onclick: () => send(t) })));

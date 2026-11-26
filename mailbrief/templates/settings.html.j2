@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="token" content="{{ token }}">
+<title>메일 브리핑 설정</title>
+<style>
+:root {
+  --bg: #f4f2ee; --panel: #fffdfa; --ink: #1d1b18; --muted: #6b665e; --line: #e2ddd4;
+  --accent: #2f5d50; --accent-soft: #e3eee9; --high: #b3412e; --high-soft: #f7e4df;
+  --mid: #9a6b12; --mid-soft: #f6ecd6;
+  --radius: 10px; --shadow: 0 1px 2px rgba(0,0,0,.05), 0 6px 18px rgba(0,0,0,.05);
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161514; --panel: #1f1e1c; --ink: #ece8e1; --muted: #a29c92; --line: #34322e;
+    --accent: #7fc3ae; --accent-soft: #23332e; --high: #f08a76; --high-soft: #3a2420;
+    --mid: #e0b45c; --mid-soft: #362c18; --shadow: none;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 14px/1.55 -apple-system, "Apple SD Gothic Neo", "Pretendard", system-ui, sans-serif; }
+header { display: flex; align-items: baseline; gap: 14px; padding: 14px 20px 6px; max-width: 760px; margin: 0 auto; }
+header h1 { font-size: 17px; margin: 0; }
+header a { color: var(--accent); text-decoration: none; font-size: 13px; }
+main { max-width: 760px; margin: 0 auto; padding: 8px 16px 96px; display: grid; gap: 14px; }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+  box-shadow: var(--shadow); padding: 16px 18px; }
+h2 { font-size: 15px; margin: 0 0 4px; }
+.hint { color: var(--muted); font-size: 12.5px; margin: 0 0 12px; }
+.providers { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.prov { border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; cursor: pointer; display: flex;
+  gap: 8px; align-items: flex-start; }
+.prov:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.prov small { display: block; color: var(--muted); font-size: 11.5px; }
+.prov input { margin-top: 3px; accent-color: var(--accent); }
+label.f { display: block; font-size: 12.5px; color: var(--muted); margin: 12px 0 4px; }
+input[type=text], input[type=email], input[type=password], textarea {
+  width: 100%; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 8px;
+  padding: 8px 10px; font: inherit; }
+textarea { min-height: 110px; resize: vertical; font-family: inherit; }
+input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.row input { flex: 1; min-width: 180px; }
+.btn { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 8px;
+  padding: 7px 12px; font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.btn:hover { background: var(--bg); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.danger { color: var(--high); }
+.warn { margin-top: 12px; border-radius: 8px; padding: 10px 12px; background: var(--mid-soft); color: var(--ink);
+  font-size: 13px; }
+.warn b { color: var(--mid); }
+.warn label { display: flex; gap: 8px; margin-top: 8px; cursor: pointer; }
+.safe { margin-top: 12px; font-size: 13px; color: var(--accent); }
+.result { font-size: 13px; color: var(--muted); }
+.result.ok { color: var(--accent); } .result.bad { color: var(--high); }
+.preview { margin-top: 10px; border: 1px dashed var(--line); border-radius: 8px; padding: 10px 12px;
+  white-space: pre-wrap; font-size: 13px; color: var(--muted); }
+.preview b { color: var(--ink); font-weight: 400; }
+.status { display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap;
+  margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.status code { font-family: var(--mono); font-size: 12px; background: var(--bg); padding: 1px 6px; border-radius: 4px; }
+.dotok::before { content: "●"; color: var(--accent); margin-right: 6px; }
+.dotno::before { content: "●"; color: var(--muted); margin-right: 6px; }
+.bar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--panel); border-top: 1px solid var(--line);
+  padding: 10px 16px; }
+.bar .in { max-width: 760px; margin: 0 auto; display: flex; gap: 12px; align-items: center; justify-content: flex-end; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header><h1>설정</h1><a href="/app">← 메일로 돌아가기</a></header>
+<main>
+  <section aria-labelledby="h-ai">
+    <h2 id="h-ai">AI 연결</h2>
+    <p class="hint">요약·답장·채팅에 쓸 AI를 고릅니다. 연결된 AI가 없으면 규칙 모드로 같은 기능이 동작합니다.</p>
+    <div class="providers" id="providers"></div>
+    <label class="f" for="model">모델 이름</label>
+    <input type="text" id="model" maxlength="80" autocomplete="off">
+    <div id="keybox" hidden>
+      <label class="f" for="key">API 키 <span id="keyhint"></span></label>
+      <div class="row">
+        <input type="password" id="key" autocomplete="off" placeholder="새 키를 붙여 넣으면 바뀝니다">
+        <button class="btn danger" type="button" id="delkey">키 삭제</button>
+      </div>
+      <p class="hint" style="margin-top:6px">키는 macOS 키체인에 저장하고 화면과 설정 파일에는 끝 4자리만 남깁니다.</p>
+    </div>
+    <div class="warn" id="warn" hidden>
+      <b>메일 내용이 외부로 전송됩니다.</b> 이 AI를 쓰면 메일 제목·보낸이·본문 일부가
+      <span id="warnwho"></span> 서버로 갑니다. 민감한 메일함에는 로컬 LLM을 권합니다.
+      <label><input type="checkbox" id="consent"> 이해했고 외부 전송을 허용합니다</label>
+    </div>
+    <div class="safe" id="safe">🔒 메일이 내 맥 밖으로 나가지 않습니다.</div>
+    <div class="status">
+      <span class="result" id="testres">지금 쓰는 AI: -</span>
+      <button class="btn" type="button" id="test">연결 확인</button>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-sig">
+    <h2 id="h-sig">답장 서명</h2>
+    <p class="hint">답장 초안 끝에 붙는 끝맺음말입니다. 이름·소속·연락처 등을 적어 두세요.</p>
+    <textarea id="signature" maxlength="500" placeholder="예)&#10;홍길동 드림&#10;OO대학교 대학원 | 010-0000-0000"></textarea>
+    <div class="preview" id="preview"></div>
+  </section>
+
+  <section aria-labelledby="h-acc">
+    <h2 id="h-acc">내 계정</h2>
+    <p class="hint">비밀번호는 받지 않습니다. Gmail은 Google 로그인(OAuth, 읽기 전용)으로 연결합니다.</p>
+    <label class="f" for="name">표시 이름</label>
+    <input type="text" id="name" maxlength="40" autocomplete="name">
+    <label class="f" for="email">내 이메일 주소</label>
+    <input type="email" id="email" maxlength="254" autocomplete="email" placeholder="me@gmail.com">
+    <div class="status">
+      <span id="gstate"></span>
+      <span class="row"><button class="btn danger" type="button" id="gdis" hidden>연결 해제</button></span>
+    </div>
+  </section>
+</main>
+<div class="bar"><div class="in"><span class="result" id="saveres"></span>
+  <button class="btn primary" type="button" id="save">저장</button></div></div>
+<script>
+"use strict";
+const TOKEN = document.querySelector('meta[name="token"]').content;
+const $ = (id) => document.getElementById(id);
+const S = { data: null, provider: "local", models: {} };
+
+async function api(method, path, body) {
+  const res = await fetch(path, { method, headers: { "X-Mailbrief-Token": TOKEN,
+    "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.error || "요청 실패");
+  return json;
+}
+
+function el(tag, props, ...kids) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === "text") node.textContent = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v);
+  }
+  for (const kid of kids) if (kid != null) node.append(kid);
+  return node;
+}
+
+function render(d) {
+  S.data = d; S.provider = d.provider; S.models = { ...d.models };
+  $("providers").replaceChildren(...Object.entries(d.providers).map(([p, label]) => {
+    const radio = el("input", { type: "radio", name: "prov", value: p,
+      onchange: () => { S.models[S.provider] = $("model").value.trim(); S.provider = p; renderProvider(); } });
+    radio.checked = p === d.provider;
+    return el("label", { class: "prov" }, radio,
+      el("span", {}, label, el("small", { text: d.remote.includes(p) ? "외부 API · 키 필요" : "무료 · 메일이 밖으로 안 나감" })));
+  }));
+  $("consent").checked = d.remote_consent;
+  $("signature").value = d.signature; $("name").value = d.name; $("email").value = d.email;
+  const g = d.google;
+  $("gstate").replaceChildren(g.connected
+    ? el("span", { class: "dotok" }, "Google 계정 연결됨 ", el("code", { text: g.file }))
+    : el("span", { class: "dotno" }, "Google 계정 연결 안 됨 · 터미널에서 ",
+        el("code", { text: "python -m mailbrief run --source gmail" }), " 실행"));
+  $("gdis").hidden = !g.connected; $("gdis").textContent = "연결 해제"; $("gdis").dataset.armed = "";
+  const a = d.active;
+  $("testres").className = "result";
+  $("testres").textContent = `지금 쓰는 AI: ${a.model ? `${a.model}${a.local ? " (내 맥)" : " (외부)"}` : "없음 · 규칙 모드"}`;
+  renderProvider(); preview();
+}
+
+function renderProvider() {
+  const d = S.data, p = S.provider, remote = d.remote.includes(p);
+  $("model").value = S.models[p] || "";
+  $("model").placeholder = p === "local" ? "예: local-main (oMLX에 띄운 모델 별칭)" : "";
+  $("keybox").hidden = !remote; $("warn").hidden = !remote; $("safe").hidden = remote;
+  $("warnwho").textContent = d.providers[p] || "";
+  if (remote) {
+    const k = d.keys[p];
+    $("keyhint").textContent = k.set ? `(저장됨 ${k.hint})` : "(아직 없음)";
+    $("delkey").hidden = !k.set; $("key").value = "";
+  }
+}
+
+function preview() {
+  const sig = $("signature").value.trim();
+  $("preview").replaceChildren("보내 주신 메일 잘 받았습니다. 내용 확인 후 다시 연락드리겠습니다.\n감사합니다.",
+    sig ? el("b", { text: `\n\n${sig}` }) : "\n\n(서명 없음)");
+}
+
+function body(extra) {
+  S.models[S.provider] = $("model").value.trim();
+  const models = Object.fromEntries(Object.entries(S.models).filter(([, v]) => v));
+  const b = { provider: S.provider, remote_consent: $("consent").checked, models,
+    signature: $("signature").value, name: $("name").value, email: $("email").value, ...extra };
+  const key = $("key").value.trim();
+  if (key && S.data.remote.includes(S.provider)) b.api_keys = { [S.provider]: key };
+  return b;
+}
+
+async function save(extra, msg) {
+  const out = $("saveres");
+  try {
+    render(await api("POST", "/api/settings", body(extra)));
+    out.className = "result ok"; out.textContent = msg || "저장했습니다";
+  } catch (e) { out.className = "result bad"; out.textContent = e.message; }
+}
+
+$("save").onclick = () => save();
+$("signature").oninput = preview;
+$("delkey").onclick = () => save({ delete_keys: [S.provider] }, "키를 지웠습니다");
+$("test").onclick = async () => {
+  await save(undefined, "저장하고 연결을 확인합니다");
+  const r = $("testres"); r.className = "result"; r.textContent = "확인 중…";
+  try {
+    const t = await api("POST", "/api/settings/test", {});
+    r.className = "result ok"; r.textContent = `✓ ${t.model} 응답 ${t.seconds}초: "${t.reply}"`;
+  } catch (e) { r.className = "result bad"; r.textContent = e.message; }
+};
+$("gdis").onclick = async (e) => {
+  const b = e.currentTarget;
+  if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "정말 해제할까요? 한 번 더 누르세요"; return; }
+  try { render(await api("POST", "/api/google/disconnect", {})); $("saveres").textContent = "Google 연결을 해제했습니다"; }
+  catch (err) { $("saveres").className = "result bad"; $("saveres").textContent = err.message; }
+};
+api("GET", "/api/settings").then(render).catch((e) => { $("saveres").textContent = e.message; });
+</script>
+</body>
+</html>

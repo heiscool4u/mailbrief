@@ -73,6 +73,45 @@ class LocalLLM:
         resp = self.transport(f"{self.base_url}/chat/completions", headers, payload, self.timeout)
         return resp["choices"][0]["message"]["content"]
 
+    local = True
+
+
+class RemoteLLM:
+    """외부 API(Claude·ChatGPT·Gemini). 주소는 코드에 고정하고 사용자가 바꿀 수 없다."""
+
+    local = False
+    _URLS = {
+        "anthropic": "https://api.anthropic.com/v1/messages",
+        "openai": "https://api.openai.com/v1/chat/completions",
+        "gemini": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    }
+
+    def __init__(self, provider: str, model: str, api_key: str,
+                 transport: Callable | None = None, timeout: float = 30.0):
+        if provider not in self._URLS:
+            raise ValueError("모르는 AI 제공자")
+        self.provider = provider
+        self.model = model
+        self.api_key = api_key
+        self.transport = transport or http_post
+        self.timeout = timeout
+
+    def chat(self, messages: list[dict], max_tokens: int = 500) -> str:
+        url = self._URLS[self.provider]
+        if self.provider == "anthropic":
+            system = "\n".join(m["content"] for m in messages if m["role"] == "system")
+            payload = {"model": self.model, "max_tokens": max_tokens, "temperature": 0,
+                       "system": system,
+                       "messages": [m for m in messages if m["role"] != "system"]}
+            headers = {"x-api-key": self.api_key, "anthropic-version": "2023-06-01"}
+            resp = self.transport(url, headers, payload, self.timeout)
+            return "".join(b.get("text", "") for b in resp["content"])
+        payload = {"model": self.model, "messages": messages}
+        payload["max_completion_tokens" if self.provider == "openai" else "max_tokens"] = max_tokens
+        headers = {"Authorization": f"Bearer {self.api_key}"}
+        resp = self.transport(url, headers, payload, self.timeout)
+        return resp["choices"][0]["message"]["content"]
+
 
 SYSTEM_PROMPT = "\n".join([
     "너는 사용자의 받은 메일함을 함께 보며 돕는 메일 에이전트다. 한국어로 짧게 답한다.",
@@ -114,8 +153,9 @@ class _Turn:
 
 
 class Agent:
-    def __init__(self, items: list[dict], state: State, llm: LocalLLM | None = None,
-                 today: date | None = None):
+    def __init__(self, items: list[dict], state: State, llm: "LocalLLM | RemoteLLM | None" = None,
+                 today: date | None = None, signature: str = ""):
+        self.signature = signature
         self.items = {i["id"]: i for i in items}
         self.state = state
         self.llm = llm
@@ -183,6 +223,8 @@ class Agent:
             name = re.sub(r"\s*<.*", "", item.get("sender", "")).strip() or "보내신 분"
             draft = (f"{name}님, 안녕하세요.\n보내 주신 메일 잘 받았습니다. "
                      "내용 확인 후 다시 연락드리겠습니다.\n감사합니다.")
+        if self.signature and self.signature not in draft:
+            draft = f"{draft.rstrip()}\n\n{self.signature}"
         return {"id": id, "draft": draft}
 
     def make_ics(self, id: str) -> dict:  # noqa: A002
