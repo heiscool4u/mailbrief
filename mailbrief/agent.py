@@ -80,10 +80,10 @@ SYSTEM_PROMPT = "\n".join([
     '도구 호출: {"thought":"왜 이 도구를 쓰는지 한 줄","tool":"이름","args":{...}}',
     '끝낼 때: {"final":"사용자에게 할 답(1~3문장)"}',
     "도구:",
-    '- list_mails(category, priority, folder, query, has_deadline, due_within_days): '
+    '- list_mails(category, priority, folder, query, has_deadline, due_within_days, mark): '
     '조건에 맞는 메일 id 목록(due_within_days=N은 오늘부터 N일 안 마감). '
     f"category는 {'/'.join(CATEGORIES)}, priority는 HIGH/MEDIUM/LOW, "
-    "folder 기본 inbox(보관함은 archive, 휴지통은 trash).",
+    "folder 기본 inbox(보관함은 archive, 휴지통은 trash), mark는 star(별표)/important(중요 표시).",
     "- get_mail(id): 메일 한 통의 정보와 본문 일부.",
     "- summarize(id): 메일 한 통 요약.",
     "- move_to_folder(ids, folder): 메일을 폴더로 옮긴다"
@@ -131,16 +131,19 @@ class Agent:
         return {k: item.get(k) for k in
                 ("id", "subject", "sender", "received", "priority", "category", "summary",
                  "deadline")} | {"folder": self.state.folder_of(item["id"]),
+                                 "marks": self.state.marks_of(item["id"]),
                                  "has_draft": bool(item.get("draft"))}
 
     def list_mails(self, category=None, priority=None, folder=INBOX, query=None,
-                   has_deadline=None, due_within_days=None) -> dict:
+                   has_deadline=None, due_within_days=None, mark=None) -> dict:
         ids = []
         until = self.today + timedelta(days=int(due_within_days)) if due_within_days else None
         for item in self.items.values():
             if folder and self.state.folder_of(item["id"]) != folder:
                 continue
             if category and item.get("category") != category:
+                continue
+            if mark and mark not in self.state.marks_of(item["id"]):
                 continue
             if priority and item.get("priority") != priority:
                 continue
@@ -390,6 +393,10 @@ def _parse_filters(msg: str) -> dict:
             filters["due_within_days"] = 7
         else:
             filters["has_deadline"] = True
+    if "별표" in msg:
+        filters["mark"] = "star"
+    elif "중요 표시" in msg:
+        filters["mark"] = "important"
     if re.search(r"보관함(에서|에\s*있|의|\s*메일)", msg):
         filters["folder"] = ARCHIVE
     elif re.search(r"휴지통(에서|에\s*있|의|\s*메일)", msg):

@@ -12,7 +12,7 @@ from mailbrief import feedback, report
 from mailbrief.agent import Agent, LocalLLM, ToolError
 from mailbrief.categories import classify
 from mailbrief.ics import make_ics
-from mailbrief.state import ARCHIVE, INBOX, TRASH, State
+from mailbrief.state import ARCHIVE, INBOX, MARKS, TRASH, State
 from mailbrief.state import default_path as default_state_path
 
 HOST = "127.0.0.1"
@@ -193,14 +193,19 @@ class _Handler(BaseHTTPRequestHandler):
         for name in dict.fromkeys(v["category"] for v in views):
             count = sum(v["folder"] == INBOX and v["category"] == name for v in views)
             tabs.append({"key": "cat:" + name, "label": name, "count": count})
-        for folder, label in ((ARCHIVE, "보관함"), (TRASH, "휴지통")):
+        for mark, label in (("star", "⭐ 별표"), ("important", "🏷 중요")):
+            tabs.append({"key": "mark:" + mark, "label": label,
+                         "count": sum(mark in v["marks"] and v["folder"] != TRASH for v in views)})
+        custom = sorted({v["folder"] for v in views} - {INBOX, ARCHIVE, TRASH})
+        folders = [(ARCHIVE, "보관함")] + [(f, "📁 " + f) for f in custom] + [(TRASH, "휴지통")]
+        for folder, label in folders:
             tabs.append({"key": "folder:" + folder, "label": label,
                          "count": sum(v["folder"] == folder for v in views)})
         llm = self.server.llm
         self._json(200, {
             "date": data["date"], "source": data["context"].get("source_label"),
             "badge": {"local_only": True, "model": llm.model if llm else None},
-            "tabs": tabs, "mails": views, "briefing": agent.briefing(),
+            "tabs": tabs, "mails": views, "folders": custom, "briefing": agent.briefing(),
             "briefing_text": agent.briefing_text(),
         })
 
@@ -255,6 +260,24 @@ class _Handler(BaseHTTPRequestHandler):
         return
 
 
+def _api_mark(self: _Handler, agent: Agent, data: dict, body: dict) -> None:
+    """메일 줄의 별표·중요·읽음 버튼. 사용자가 직접 누른 것이라 에이전트를 거치지 않는다."""
+    mark, on = body.get("mark"), body.get("on")
+    if mark not in MARKS or not isinstance(on, bool):
+        raise ValueError("잘못된 표시 요청")
+    marks = agent.state.set_mark(body.get("id"), mark, on, set(agent.items))
+    self._json(200, {"id": body["id"], "marks": marks})
+
+
+def _api_move(self: _Handler, agent: Agent, data: dict, body: dict) -> None:
+    """메일 줄의 보관·이동·삭제 버튼. 한 통씩, 되돌릴 수 있게 기록한다."""
+    folder = body.get("folder")
+    if not isinstance(folder, str) or not isinstance(body.get("id"), str):
+        raise ValueError("잘못된 이동 요청")
+    action = agent.state.move([body["id"]], folder.strip(), set(agent.items))
+    self._json(200, {"action_id": action["action_id"], "moves": action["moves"]})
+
+
 _ROUTES = {
     ("GET", "/api/mails"): _Handler._api_mails,
     ("GET", "/api/mail"): _Handler._api_mail,
@@ -262,4 +285,6 @@ _ROUTES = {
     ("POST", "/api/tool"): _Handler._api_tool,
     ("POST", "/api/undo"): _Handler._api_undo,
     ("POST", "/api/ics"): _Handler._api_ics,
+    ("POST", "/api/mark"): _api_mark,
+    ("POST", "/api/move"): _api_move,
 }

@@ -280,3 +280,36 @@ def test_api_mail_tool_and_ics(server):
     assert status == 200 and ics.startswith("BEGIN:VCALENDAR")
     assert _call(server, "POST", "/api/tool", {"tool": "rm", "id": due["id"]})[0] == 400
     assert _call(server, "GET", "/api/mail?id=nope")[0] == 400
+
+
+def test_state_marks_persist_and_old_file_loads(tmp_path):
+    path = tmp_path / "s.json"
+    path.write_text('{"version": 1, "folders": {}, "history": []}')
+    state = State(path)
+    assert state.marks_of("a1") == []
+    assert state.set_mark("a1", "star", True, {"a1"}) == ["star"]
+    assert State(path).marks_of("a1") == ["star"]
+    with pytest.raises(ValueError):
+        state.set_mark("a1", "pin", True, {"a1"})
+    with pytest.raises(ValueError):
+        state.set_mark("zz", "star", True, {"a1"})
+    state.set_mark("a1", "star", False, {"a1"})
+    assert State(path).marks == {}
+
+
+def test_api_mark_move_and_custom_folder(server):
+    mid = json.loads(_call(server, "GET", "/api/mails")[1])["mails"][0]["id"]
+    r = json.loads(_call(server, "POST", "/api/mark", {"id": mid, "mark": "star", "on": True})[1])
+    assert r["marks"] == ["star"]
+    assert _call(server, "POST", "/api/mark", {"id": mid, "mark": "star", "on": "yes"})[0] == 400
+    r = json.loads(_call(server, "POST", "/api/move", {"id": mid, "folder": "세미나 자료"})[1])
+    assert r["action_id"] and r["moves"][0]["to"] == "세미나 자료"
+    data = json.loads(_call(server, "GET", "/api/mails")[1])
+    tabs = {t["key"]: t["count"] for t in data["tabs"]}
+    assert data["folders"] == ["세미나 자료"] and tabs["folder:세미나 자료"] == 1
+    assert tabs["mark:star"] == 1
+    chat = json.loads(_call(server, "POST", "/api/chat", {"message": "별표한 메일 보여줘"})[1])
+    assert chat["effects"]["highlight"] == []  # 받은편지함 기준이라 다른 폴더는 제외
+    assert _call(server, "POST", "/api/move", {"id": mid, "folder": "../etc"})[0] == 400
+    undo = _call(server, "POST", "/api/undo", {"action_id": r["action_id"]})
+    assert json.loads(undo[1])["undone"]

@@ -13,6 +13,7 @@ from pathlib import Path
 INBOX = "inbox"
 ARCHIVE = "archive"
 TRASH = "trash"
+MARKS = ("star", "important", "read")
 HISTORY_LIMIT = 50
 _FOLDER = re.compile(r"^[\w가-힣·\- ]{1,30}$")
 
@@ -30,6 +31,7 @@ class State:
         self.path = Path(path)
         self.folders: dict[str, str] = {}
         self.history: list[dict] = []
+        self.marks: dict[str, list[str]] = {}
         if self.path.exists():
             self._load()
 
@@ -37,15 +39,35 @@ class State:
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
             folders, history = data["folders"], data["history"]
-            if not isinstance(folders, dict) or not isinstance(history, list):
+            marks = data.get("marks", {})
+            if not all(isinstance(x, t) for x, t in
+                       ((folders, dict), (history, list), (marks, dict))):
                 raise TypeError
         except (ValueError, KeyError, TypeError):
             raise ValueError(f"상태 파일을 읽을 수 없다: {self.path}") from None
         self.folders = {str(k): str(v) for k, v in folders.items()}
         self.history = history
+        self.marks = {str(k): [m for m in v if m in MARKS] for k, v in marks.items()}
 
     def folder_of(self, mail_id: str) -> str:
         return self.folders.get(mail_id, INBOX)
+
+    def marks_of(self, mail_id: str) -> list[str]:
+        return list(self.marks.get(mail_id, []))
+
+    def set_mark(self, mail_id: str, mark: str, on: bool, known: set[str]) -> list[str]:
+        """별표·중요·읽음 표시를 켜거나 끈다. 바뀐 뒤의 표시 목록을 돌려준다."""
+        if mark not in MARKS:
+            raise ValueError("모르는 표시")
+        if mail_id not in known:
+            raise ValueError("모르는 메일 id")
+        current = [m for m in self.marks_of(mail_id) if m != mark] + ([mark] if on else [])
+        if current:
+            self.marks[mail_id] = current
+        else:
+            self.marks.pop(mail_id, None)
+        self.save()
+        return current
 
     def move(self, ids: list[str], folder: str, known: set[str]) -> dict:
         """ids를 folder로 옮기고 행동 기록을 돌려준다. known에 없는 id는 거부한다."""
@@ -94,7 +116,8 @@ class State:
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         tmp = self.path.with_suffix(".tmp")
         data = json.dumps(
-            {"version": 1, "folders": self.folders, "history": self.history}, ensure_ascii=False
+            {"version": 1, "folders": self.folders, "history": self.history, "marks": self.marks},
+            ensure_ascii=False,
         )
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         try:

@@ -51,7 +51,7 @@ main { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr
 .dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; background: var(--low); }
 .p-HIGH .dot { background: var(--high); } .p-MEDIUM .dot { background: var(--mid); }
 .from { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.subj { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subj { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sum { grid-column: 2 / 4; color: var(--muted); font-size: 13px; }
 .side { text-align: right; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 4px; margin-left: 4px;
@@ -64,6 +64,23 @@ main { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr
 .mail.leaving { animation: leave .55s ease forwards; }
 @keyframes leave { to { transform: translateX(40px); opacity: 0; max-height: 0; padding-top: 0;
   padding-bottom: 0; border-width: 0; } }
+.unread .subj { font-weight: 700; } .unread .from { color: var(--ink); }
+.star { border: 0; background: none; padding: 0 5px 0 0; font-size: 15px; line-height: 1;
+  color: var(--low); cursor: pointer; vertical-align: -1px; }
+.star[aria-pressed="true"] { color: var(--mid); }
+.tag.imp { background: var(--mid-soft); color: var(--mid); }
+.acts { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; cursor: default; }
+.act, .acts select, .acts input { border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+  border-radius: 6px; padding: 4px 9px; font: inherit; font-size: 12px; cursor: pointer; }
+.acts input { cursor: text; width: 130px; }
+.act:hover { background: var(--bg); }
+.act[aria-pressed="true"] { border-color: var(--mid); background: var(--mid-soft); color: var(--mid); }
+.act.danger { color: var(--high); }
+.toast { position: fixed; left: 20px; bottom: 20px; z-index: 10; display: flex; gap: 14px; align-items: center;
+  background: var(--ink); color: var(--panel); padding: 10px 14px; border-radius: 8px; box-shadow: var(--shadow);
+  font-size: 13px; max-width: calc(100vw - 32px); }
+.toast[hidden] { display: none; }
+.toast button { border: 0; background: none; color: var(--hl); font: inherit; font-weight: 700; cursor: pointer; }
 .empty { padding: 40px; text-align: center; color: var(--muted); }
 /* 오른쪽: 에이전트 */
 .chat-head { padding: 12px 14px; border-bottom: 1px solid var(--line); display: flex;
@@ -134,6 +151,13 @@ const S = { data: null, tab: "all", selected: null, open: null, busy: false };
 const CHIP_LABEL = { summary: "요약", ics: "📅 일정 추가", draft: "✉️ 답장 초안",
   archive: "🗂 보관", trash: "🗑 휴지통", restore: "↩︎ 받은편지함으로" };
 const $ = (id) => document.getElementById(id);
+const FOLDER_NAME = { inbox: "받은편지함", archive: "보관함", trash: "휴지통" };
+const fname = (f) => FOLDER_NAME[f] || f;
+function ro(word) {  // 받침에 따라 "로"/"으로"
+  const c = word.charCodeAt(word.length - 1) - 0xac00;
+  if (c < 0 || c > 11171) return "(으)로";
+  return c % 28 === 0 || c % 28 === 8 ? "로" : "으로";
+}
 
 function el(tag, props, ...kids) {
   const node = document.createElement(tag);
@@ -168,6 +192,7 @@ function visible() {
   const t = S.tab;
   return S.data.mails.filter((m) => t === "all" ? m.folder === "inbox"
     : t.startsWith("cat:") ? m.folder === "inbox" && m.category === t.slice(4)
+    : t.startsWith("mark:") ? m.marks.includes(t.slice(5)) && m.folder !== "trash"
     : m.folder === t.slice(7));
 }
 
@@ -190,15 +215,20 @@ function renderList() {
   const mails = visible();
   if (!mails.length) { $("list").replaceChildren(el("div", { class: "empty", text: "메일이 없습니다" })); return; }
   $("list").replaceChildren(...mails.map((m) => {
-    const node = el("article", { class: `mail p-${m.priority}`, id: `m-${m.id}`,
+    const starred = m.marks.includes("star");
+    const node = el("article", { class: `mail p-${m.priority}${m.marks.includes("read") ? "" : " unread"}`, id: `m-${m.id}`,
       "aria-current": String(m.id === S.selected), onclick: () => select(m.id) },
       el("span", { class: "dot", title: m.priority }),
-      el("div", {}, el("div", { class: "from", text: m.sender }), el("div", { class: "subj", text: m.subject })),
+      el("div", {}, el("div", { class: "from", text: m.sender }), el("div", { class: "subj" },
+        el("button", { class: "star", type: "button", title: starred ? "별표 해제" : "별표",
+          "aria-pressed": String(starred), text: starred ? "★" : "☆",
+          onclick: (e) => { e.stopPropagation(); setMark(m, "star", !starred); } }), m.subject)),
       el("div", { class: "side" }, document.createTextNode((m.received || "").slice(5, 16).replace("-", "/")),
-        el("div", {}, m.deadline ? el("span", { class: "tag due", text: dueLabel(m.deadline) }) : null,
+        el("div", {}, m.marks.includes("important") ? el("span", { class: "tag imp", text: "중요" }) : null,
+          m.deadline ? el("span", { class: "tag due", text: dueLabel(m.deadline) }) : null,
           el("span", { class: "tag", text: m.category }))),
       el("div", { class: "sum", text: m.summary || "" }));
-    if (m.id === S.open && S.body) node.append(el("div", { class: "body", text: S.body }));
+    if (m.id === S.open && S.body) node.append(el("div", { class: "body", text: S.body }), actionBar(m));
     return node;
   }));
 }
@@ -208,8 +238,78 @@ async function select(id) {
   renderList();
   const detail = await api("GET", `/api/mail?id=${encodeURIComponent(id)}`);
   S.body = detail.body || "(본문 없음 — 예전 리포트)";
+  const m = S.data.mails.find((x) => x.id === id);
+  if (S.open === id && m && !m.marks.includes("read")) {
+    m.marks = (await api("POST", "/api/mark", { id, mark: "read", on: true })).marks;
+  }
   renderList();
   renderCtx(detail);
+}
+
+function actionBar(m) {
+  const has = (k) => m.marks.includes(k);
+  const btn = (text, fn, extra) => el("button", { class: "act", type: "button", ...extra,
+    onclick: (e) => { e.stopPropagation(); fn(); } }, text);
+  const bar = el("div", { class: "acts", onclick: (e) => e.stopPropagation() },
+    btn(has("star") ? "★ 별표 해제" : "☆ 별표", () => setMark(m, "star", !has("star")),
+      { "aria-pressed": String(has("star")) }),
+    btn(has("important") ? "🏷 중요 해제" : "🏷 중요 표시", () => setMark(m, "important", !has("important")),
+      { "aria-pressed": String(has("important")) }),
+    btn("✉️ 읽지 않음으로", () => { S.open = null; setMark(m, "read", false); }),
+    m.folder === "inbox" ? btn("🗂 보관", () => moveMail(m, "archive")) : btn("↩︎ 받은편지함", () => moveMail(m, "inbox")),
+    folderPicker(m),
+    m.folder !== "trash" ? btn("🗑 삭제", () => moveMail(m, "trash"), { class: "act danger" }) : null);
+  return bar;
+}
+
+function folderPicker(m) {
+  const targets = ["inbox", "archive", ...S.data.folders, "trash"].filter((f) => f !== m.folder);
+  const pick = el("select", { "aria-label": "다른 폴더로 이동" },
+    el("option", { value: "", text: "📁 이동…" }),
+    ...targets.map((f) => el("option", { value: f, text: fname(f) })),
+    el("option", { value: "__new", text: "＋ 새 폴더…" }));
+  pick.addEventListener("change", () => {
+    if (pick.value !== "__new") { if (pick.value) moveMail(m, pick.value); return; }
+    const input = el("input", { maxlength: "30", placeholder: "새 폴더 이름", "aria-label": "새 폴더 이름" });
+    const make = () => input.value.trim() && moveMail(m, input.value.trim());
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") make(); if (e.key === "Escape") renderList(); });
+    const box = el("span", {}, input, el("button", { class: "act", type: "button", text: "만들고 이동",
+      onclick: (e) => { e.stopPropagation(); make(); } }));
+    pick.replaceWith(box); input.focus();
+  });
+  return pick;
+}
+
+async function setMark(m, kind, on) {
+  try {
+    m.marks = (await api("POST", "/api/mark", { id: m.id, mark: kind, on })).marks;
+    await load();
+  } catch (e) { toast(`표시하지 못했습니다: ${e.message}`); }
+}
+
+async function moveMail(m, folder) {
+  try {
+    const r = await api("POST", "/api/move", { id: m.id, folder });
+    $(`m-${m.id}`)?.classList.add("leaving"); await sleep(450);
+    if (S.open === m.id) S.open = null;
+    await load(); await refreshCtx();
+    toast(`${fname(folder)}${ro(fname(folder))} 옮겼습니다`, r.action_id);
+  } catch (e) { toast(`옮기지 못했습니다: ${e.message}`); }
+}
+
+function toast(text, actionId) {
+  const t = $("toast");
+  clearTimeout(S.toastTimer);
+  t.replaceChildren(document.createTextNode(text), actionId ? el("button", { type: "button", text: "실행취소",
+    onclick: async () => { t.hidden = true; await api("POST", "/api/undo", { action_id: actionId });
+      await load(); await refreshCtx(); } }) : null);
+  t.hidden = false;
+  S.toastTimer = setTimeout(() => { t.hidden = true; }, 6000);
+}
+
+async function refreshCtx() {
+  if (!S.selected) return;
+  try { renderCtx(await api("GET", `/api/mail?id=${encodeURIComponent(S.selected)}`)); } catch { renderCtx(null); }
 }
 
 function renderCtx(detail) {
@@ -295,7 +395,7 @@ async function show(r) {
     onclick: async (e) => { e.target.disabled = true;
       const u = await api("POST", "/api/undo", { action_id: fx.action_id });
       await load(); say("bot", u.undone ? `${u.moves.length}통을 원래 자리로 돌렸습니다.` : "이미 되돌렸습니다."); } }));
-  if (S.selected) { try { renderCtx(await api("GET", `/api/mail?id=${encodeURIComponent(S.selected)}`)); } catch { renderCtx(null); } }
+  await refreshCtx();
 }
 
 function traceView(r) {
@@ -328,5 +428,6 @@ $("form").addEventListener("submit", (e) => {
     el("button", { class: "chip", type: "button", text: t, onclick: () => send(t) })));
 })();
 </script>
+<div class="toast" id="toast" role="status" hidden></div>
 </body>
 </html>
