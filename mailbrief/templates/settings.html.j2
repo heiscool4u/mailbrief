@@ -112,7 +112,11 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px
     <p class="hint">켜면 답장 제안에서 적용 → 보내기 → 확인 → 다시확인을 거쳐 Gmail로 바로 보냅니다.
       받는 사람과 제목은 원본 메일에서 정해지고, AI는 본문만 씁니다. 채팅으로는 보낼 수 없습니다.</p>
     <label><input type="checkbox" id="sendon"> 답장 바로 보내기 사용</label>
-    <div class="status"><span id="sstate"></span></div>
+    <div class="status">
+      <span id="sstate"></span>
+      <span class="row"><button class="btn primary" type="button" id="scon" hidden>발송 권한 연결</button>
+        <button class="btn danger" type="button" id="sdis" hidden>발송 연결 해제</button></span>
+    </div>
   </section>
 
   <section aria-labelledby="h-acc">
@@ -124,7 +128,8 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px
     <input type="email" id="email" maxlength="254" autocomplete="email" placeholder="me@gmail.com">
     <div class="status">
       <span id="gstate"></span>
-      <span class="row"><button class="btn danger" type="button" id="gdis" hidden>연결 해제</button></span>
+      <span class="row"><button class="btn primary" type="button" id="gcon" hidden>Google 계정 연결</button>
+        <button class="btn danger" type="button" id="gdis" hidden>연결 해제</button></span>
     </div>
   </section>
 </main>
@@ -166,16 +171,18 @@ function render(d) {
   }));
   $("consent").checked = d.remote_consent;
   $("sendon").checked = d.send_enabled;
-  $("sstate").replaceChildren(d.google_send.connected
-    ? el("span", { class: "dotok" }, "발송 연결됨 ", el("code", { text: d.google_send.file }))
-    : el("span", { class: "dotno" }, "발송 연결 안 됨 · 터미널에서 ",
-        el("code", { text: "python -m mailbrief connect-send" }), " 실행"));
+  const gs = d.google_send;
+  $("sstate").replaceChildren(gs.connected
+    ? el("span", { class: "dotok" }, "발송 연결됨 ", el("code", { text: gs.file }))
+    : el("span", { class: "dotno" }, "발송 권한 연결 안 됨"));
+  $("scon").hidden = gs.connected; $("scon").disabled = false; $("scon").textContent = "발송 권한 연결";
+  $("sdis").hidden = !gs.connected; $("sdis").textContent = "발송 연결 해제"; $("sdis").dataset.armed = "";
   $("signature").value = d.signature; $("name").value = d.name; $("email").value = d.email;
   const g = d.google;
   $("gstate").replaceChildren(g.connected
     ? el("span", { class: "dotok" }, "Google 계정 연결됨 ", el("code", { text: g.file }))
-    : el("span", { class: "dotno" }, "Google 계정 연결 안 됨 · 터미널에서 ",
-        el("code", { text: "python -m mailbrief run --source gmail" }), " 실행"));
+    : el("span", { class: "dotno" }, "Google 계정 연결 안 됨"));
+  $("gcon").hidden = g.connected; $("gcon").disabled = false; $("gcon").textContent = "Google 계정 연결";
   $("gdis").hidden = !g.connected; $("gdis").textContent = "연결 해제"; $("gdis").dataset.armed = "";
   const a = d.active;
   $("testres").className = "result";
@@ -232,12 +239,29 @@ $("test").onclick = async () => {
     r.className = "result ok"; r.textContent = `✓ ${t.model} 응답 ${t.seconds}초: "${t.reply}"`;
   } catch (e) { r.className = "result bad"; r.textContent = e.message; }
 };
-$("gdis").onclick = async (e) => {
-  const b = e.currentTarget;
-  if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "정말 해제할까요? 한 번 더 누르세요"; return; }
-  try { render(await api("POST", "/api/google/disconnect", {})); $("saveres").textContent = "Google 연결을 해제했습니다"; }
-  catch (err) { $("saveres").className = "result bad"; $("saveres").textContent = err.message; }
-};
+function disconnect(kind, done) {
+  return async (e) => {
+    const b = e.currentTarget;
+    if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "정말 해제할까요? 한 번 더 누르세요"; return; }
+    try { render(await api("POST", "/api/google/disconnect", { kind })); $("saveres").className = "result ok"; $("saveres").textContent = done; }
+    catch (err) { $("saveres").className = "result bad"; $("saveres").textContent = err.message; }
+  };
+}
+
+// Google 로그인: 서버(내 맥)가 브라우저에 로그인 창을 연다. 허용하면 토큰을 저장하고 돌아온다.
+function connect(kind, done) {
+  return async (e) => {
+    const b = e.currentTarget, out = $("saveres");
+    b.disabled = true; b.textContent = "브라우저에서 Google 로그인을 마쳐 주세요…";
+    out.className = "result"; out.textContent = "새 창에서 계정을 고르고 허용을 누르면 자동으로 연결됩니다(3분 안).";
+    try { render(await api("POST", "/api/google/connect", { kind })); out.className = "result ok"; out.textContent = done; }
+    catch (err) { out.className = "result bad"; out.textContent = err.message; render(S.data); }
+  };
+}
+$("gdis").onclick = disconnect("read", "Google 연결을 해제했습니다");
+$("sdis").onclick = disconnect("send", "발송 연결을 해제했습니다");
+$("gcon").onclick = connect("read", "Google 계정을 연결했습니다(읽기 전용)");
+$("scon").onclick = connect("send", "답장 발송 권한을 연결했습니다. '답장 바로 보내기 사용'을 켜고 저장하세요.");
 api("GET", "/api/settings").then(render).catch((e) => { $("saveres").textContent = e.message; });
 </script>
 </body>

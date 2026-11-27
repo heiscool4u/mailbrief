@@ -162,10 +162,9 @@ python -m mailbrief serve --out out        # → http://127.0.0.1:8765/app
 
 메일을 펼쳐 **✍️ 답장 제안**을 누르면 AI가 답장 본문을 씁니다. 그다음은 **적용 → 보내기 → 확인 → 다시확인** 순서입니다.
 
-```bash
-python -m mailbrief connect-send   # 한 번만: 읽기+발송 권한 토큰(token_send.json) 만들기
-# 설정 화면(/settings) → '답장 바로 보내기 사용' 체크 → 저장
-```
+설정 화면(`/settings`)에서 **발송 권한 연결** 버튼을 누르면 브라우저에 Google 로그인 창이 뜹니다. 허용하면 `token_send.json`이 저장되고, '답장 바로 보내기 사용'을 켜고 저장하면 끝입니다. 읽기용 연결도 같은 화면의 **Google 계정 연결** 버튼으로 할 수 있습니다. 터미널을 쓰고 싶으면 `python -m mailbrief connect-send`도 같은 일을 합니다. 어느 쪽이든 Google Cloud에서 받은 OAuth 클라이언트 파일(`credentials.json`)은 먼저 있어야 합니다(위 '내 Gmail에 연결하기').
+
+**✏️ 답장 쓰기**를 누르면 AI 없이 빈 입력칸(서명만 들어감)에서 직접 쓰고, 같은 보내기 → 확인 → 다시확인을 거쳐 보냅니다.
 
 - **적용**: 초안을 고칠 수 있는 입력칸으로 옮깁니다. 서명은 코드가 끝에 붙입니다.
 - **보내기 → 확인**: "누구에게 이 내용으로 보낼까요?"를 한 번 묻습니다.
@@ -180,7 +179,7 @@ python -m mailbrief connect-send   # 한 번만: 읽기+발송 권한 토큰(tok
 ```
 mailbrief/          패키지 (sources, backends, report, evaluate, CLI)
 samples/            합성 메일 mails.json(40통)과 정답 labels.json
-tests/              pytest 240개 (네트워크·실제 계정 없이 가짜 객체로)
+tests/              pytest 243개 (네트워크·실제 계정 없이 가짜 객체로)
 tools/gen_mails.py  시드 고정 샘플 생성기
 docs/               DEVLOG.md(개발 기록), eval_results.md(평가), eval/(저장본)
 examples/           launchd·cron 아침 실행 예시

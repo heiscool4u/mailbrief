@@ -193,6 +193,8 @@ async function api(method, path, body) {
     "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
   if (path === "/api/ics" && res.ok) return res.blob();
   const json = await res.json();
+  if (res.status === 404 && json.error === "없는 주소")  // 화면은 새것인데 서버가 옛 프로세스인 경우
+    throw new Error("서버가 예전 버전으로 떠 있습니다. 메일 브리핑을 다시 실행해 주세요.");
   if (!res.ok) throw new Error(json.error || "요청 실패");
   return json;
 }
@@ -275,6 +277,7 @@ function actionBar(m) {
     btn("✉️ 읽지 않음으로", () => { S.open = null; setMark(m, "read", false); }),
     m.folder === "inbox" ? btn("🗂 보관", () => moveMail(m, "archive")) : btn("↩︎ 받은편지함", () => moveMail(m, "inbox")),
     btn("✍️ 답장 제안", () => replyFlow(m)),
+    btn("✏️ 답장 쓰기", () => writeFlow(m)),
     folderPicker(m),
     m.folder !== "trash" ? btn("🗑 삭제", () => moveMail(m, "trash"), { class: "act danger" }) : null);
   return bar;
@@ -445,6 +448,23 @@ async function replyFlow(m) {
   const apply = el("button", { class: "rbtn", type: "button", text: "적용" });
   box.append(el("div", { class: "row" }, apply));
   apply.onclick = () => { apply.parentElement.remove(); editStep(box, m, r); };
+}
+
+// 직접 쓰기: AI 없이 빈 입력칸(서명만)에서 시작해 같은 보내기·확인·다시확인을 거친다.
+async function writeFlow(m) {
+  const node = say("bot", `「${m.subject}」 답장을 직접 씁니다.`);
+  let r;
+  try { r = await api("POST", "/api/reply/draft", { id: m.id, manual: true }); }
+  catch (e) { node.textContent = e.message; return; }
+  const box = el("div", { class: "reply" });
+  const info = [r.to ? `받는 사람 ${r.to}` : null, r.subject ? `제목 ${r.subject}` : null, r.note || null];
+  box.append(el("div", { class: "info", text: info.filter(Boolean).join(" · ") }),
+    el("div", { class: "draft", text: "" }));
+  node.append(box);
+  editStep(box, m, r);
+  const ta = box.querySelector("textarea");
+  ta.placeholder = "답장 내용을 쓰세요";
+  ta.setSelectionRange(0, 0);
 }
 
 function sendBlock(r) {

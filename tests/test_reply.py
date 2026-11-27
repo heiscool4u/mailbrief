@@ -273,3 +273,38 @@ def test_reply_to_different_from_sender_is_warned(env):
     assert p["to"] == "attacker@example.net" and "bank@example.com" in p["warning"]
     gmail.headers = {"From": "a@example.com", "Subject": "x"}
     assert _call(srv, "/api/send/prepare", {"id": GID, "body": "본문"})[1]["warning"] == ""
+
+
+def test_manual_reply_skips_llm_and_keeps_send_flow(env):
+    srv, gmail, llm = env
+    srv.settings.update({"send_enabled": True, "signature": "이성주 드림"})
+    status, r = _call(srv, "/api/reply/draft", {"id": GID, "manual": True})
+    assert status == 200 and r["mode"] == "manual" and r["draft"].strip() == "이성주 드림"
+    assert llm.prompts == [] and gmail.queries == [] and r["can_send"]
+
+
+def test_google_connect_and_disconnect_buttons(env, tmp_path, monkeypatch):
+    srv, _, _ = env
+    monkeypatch.setenv("GMAIL_SEND_TOKEN", str(tmp_path / "token_send.json"))
+    calls = []
+
+    def fake_connect(token, scopes, credentials_path=None, timeout=None):
+        calls.append((token.name, scopes, timeout))
+        token.write_text('{"refresh_token": "x"}')
+        return token
+
+    monkeypatch.setattr("mailbrief.sources.gmail.connect", fake_connect)
+    status, view = _call(srv, "/api/google/connect", {"kind": "send"})
+    assert status == 200 and view["google_send"]["connected"]
+    assert calls == [("token_send.json", reply.SEND_SCOPES, 180)]
+    assert _call(srv, "/api/google/connect", {"kind": "admin"})[0] == 400
+    status, view = _call(srv, "/api/google/disconnect", {"kind": "send"})
+    assert status == 200 and not view["google_send"]["connected"]
+
+
+def test_google_connect_without_client_file_explains(env, tmp_path, monkeypatch):
+    srv, _, _ = env
+    monkeypatch.setenv("GMAIL_CREDENTIALS", str(tmp_path / "none.json"))
+    monkeypatch.setenv("GMAIL_SEND_TOKEN", str(tmp_path / "token_send.json"))
+    status, r = _call(srv, "/api/google/connect", {"kind": "send"})
+    assert status == 400 and "credentials.json" in r["error"]

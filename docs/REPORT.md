@@ -30,7 +30,7 @@ LLM 코딩 에이전트(Claude Code)에게 설계와 구현을 맡겨, 메일 �
 | 저장소 | [GitHub URL — 공개 전환 후 기입] |
 | 개발 기간 | 2026-11-16 ~ 2026-11-26 (커밋 42개) |
 | 코드 규모 | 파이썬·템플릿 약 6,900줄 (`mailbrief/`, `tests/`, `tools/`) |
-| 테스트 | pytest 240개 통과, ruff 린트 통과, GitHub Actions CI |
+| 테스트 | pytest 243개 통과, ruff 린트 통과, GitHub Actions CI |
 | 정확도(합성 36통) | 규칙 v1 72.2% (macro-F1 0.706), 로컬 LLM 91.7% (0.914), 규칙 v2 91.7% (0.904, 표본 내 보정) |
 | 실행 방식 | `python -m mailbrief run` (리포트), `python -m mailbrief serve` (에이전트·설정 화면) |
 
@@ -163,7 +163,9 @@ LLM 코딩 에이전트(Claude Code)에게 설계와 구현을 맡겨, 메일 �
 
 "사용자를 어떻게 파악하나"에 대해서는 받은 메일이 아니라 **보낸 메일**을 보기로 했다. 받은 메일로는 상대와 요청은 알 수 있어도 사용자의 말투는 드러나지 않는다. 별도의 사용자 프로필을 만들지 않고, 답장을 만들 때마다 같은 상대에게 보낸 메일(없으면 최근 보낸 메일) 최대 3통을 예시로 넣는다. 작은 로컬 모델에서도 따라 하기 쉬운 방식이고 저장할 개인 정보도 생기지 않는다.
 
-발송은 기본으로 꺼져 있다. 터미널에서 `python -m mailbrief connect-send`로 발송 권한을 따로 연결하고 설정 화면에서 "답장 바로 보내기 사용"을 켜야 한다.
+"✏️ 답장 쓰기"를 누르면 AI 없이 빈 입력칸에서 직접 쓰고, 같은 보내기·확인·다시확인을 거친다.
+
+발송은 기본으로 꺼져 있다. 설정 화면의 "발송 권한 연결" 버튼(브라우저 Google 로그인)으로 발송 권한을 따로 연결하고 "답장 바로 보내기 사용"을 켜야 한다. 읽기 연결도 같은 화면의 "Google 계정 연결" 버튼으로 할 수 있어, 처음 쓰는 사람도 터미널 명령 없이 연결할 수 있다. 다만 Google Cloud에서 OAuth 클라이언트 파일(`credentials.json`)을 받는 준비는 여전히 필요하다.
 
 # 5. 핵심 설계와 소스 코드
 
@@ -379,7 +381,7 @@ python -m pytest -q                        # 테스트
 mailbrief/          패키지 (sources, backends, report, evaluate, agent, serve, settings, CLI)
 mailbrief/templates 리포트·에이전트 화면·설정 화면 템플릿
 samples/            합성 메일 mails.json(40통)과 정답 labels.json
-tests/              pytest 240개 (네트워크·실제 계정 없이 가짜 객체로)
+tests/              pytest 243개 (네트워크·실제 계정 없이 가짜 객체로)
 tools/              시드 고정 샘플 생성기, 발표자료 빌드 스크립트
 docs/               DEVLOG.md(개발 기록), eval_results.md(평가), AGENT_PLAN.md, img/(화면)
 examples/           launchd·cron 아침 실행 예시

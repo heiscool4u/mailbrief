@@ -18,6 +18,7 @@ from mailbrief.categories import classify
 from mailbrief.ics import make_ics
 from mailbrief.settings import REMOTE, Settings
 from mailbrief.settings import default_path as default_settings_path
+from mailbrief.sources import gmail
 from mailbrief.state import ARCHIVE, INBOX, MARKS, TRASH, State
 from mailbrief.state import default_path as default_state_path
 
@@ -25,6 +26,8 @@ HOST = "127.0.0.1"
 _MAX_BODY = 4096
 _SEND_MAX_BODY = 40_000  # 답장 본문(최대 1만 자, 한글 3바이트)
 _NONCE_TTL = 300  # 발송 확인 화면이 유효한 시간(초)
+_LOGIN_TIMEOUT = 180  # 설정 화면 Google 로그인 대기(초)
+_LOGIN_LOCK = threading.Lock()  # 로그인 창은 한 번에 하나만
 
 
 class _Server(ThreadingHTTPServer):
@@ -357,9 +360,32 @@ def _api_settings_test(self: _Handler, body: dict) -> None:
                      "seconds": round(time.monotonic() - start, 1)})
 
 
+def _token_for(kind) -> tuple[Path, list[str]]:
+    if kind == "read":
+        return _gmail_token(), gmail.SCOPES
+    if kind == "send":
+        return reply.send_token_path(), reply.SEND_SCOPES
+    raise ValueError("연결 종류는 read 또는 send")
+
+
+def _api_google_connect(self: _Handler, body: dict) -> None:
+    """설정 화면 버튼: 브라우저에 Google 로그인 창을 열고, 허용하면 토큰을 저장한다."""
+    token, scopes = _token_for(body.get("kind"))
+    if not _LOGIN_LOCK.acquire(blocking=False):
+        raise ValueError("이미 Google 로그인 창이 열려 있다. 브라우저를 확인한다.")
+    try:
+        gmail.connect(token, scopes, timeout=_LOGIN_TIMEOUT)
+    except FileNotFoundError:
+        raise ValueError("credentials.json(OAuth 클라이언트 파일)이 없다. "
+                         "README '내 Gmail에 연결하기'를 따라 먼저 만든다.") from None
+    finally:
+        _LOGIN_LOCK.release()
+    self._json(200, _settings_view(self))
+
+
 def _api_google_disconnect(self: _Handler, body: dict) -> None:
-    """Google 연결 토큰을 지운다. 다시 연결하려면 mailbrief run --source gmail."""
-    token = _gmail_token()
+    """Google 연결 토큰(read: 읽기, send: 답장 발송)을 지운다."""
+    token, _ = _token_for(body.get("kind", "read"))
     if token.is_file():
         try:
             data = json.loads(token.read_text(encoding="utf-8"))
@@ -408,8 +434,11 @@ def _llm_draft(self: _Handler, agent: Agent, item: dict, examples: list[str]) ->
 
 
 def _api_reply_draft(self: _Handler, agent: Agent, data: dict, body: dict) -> None:
-    """답장 초안을 만든다. Gmail 메일이고 발송 연결이 있으면 받는 사람·문체 예시를 붙인다."""
-    mail_id = body.get("id")
+    """답장 초안을 만든다. Gmail 메일이고 발송 연결이 있으면 받는 사람·문체 예시를 붙인다.
+
+    manual=true(답장 쓰기)면 AI를 부르지 않고 서명만 넣은 빈 답장을 돌려준다.
+    """
+    mail_id, manual = body.get("id"), body.get("manual") is True
     item = agent._item(mail_id)
     headers, examples, note = None, [], ""
     if reply.is_gmail_item(mail_id, data["context"].get("source_label")):
@@ -417,13 +446,16 @@ def _api_reply_draft(self: _Handler, agent: Agent, data: dict, body: dict) -> No
             service = self.server.send_service_factory()
             headers = _gmail_call(reply.original_headers, service, mail_id)
             llm = self.server.llm
-            if llm is not None and llm.local:  # 보낸 메일은 내 컴퓨터 밖 AI에 넘기지 않는다
+            if not manual and llm is not None and llm.local:  # 보낸 메일은 밖 AI에 넘기지 않음
                 examples = _gmail_call(reply.sent_examples, service, headers["to"])
         except (LookupError, ValueError) as exc:
             note = str(exc)[:200]
     else:
         note = "합성 데이터라 보낼 수 없다. 초안만 만든다."
-    draft, mode = _llm_draft(self, agent, item, examples)
+    if manual:
+        draft, mode = (f"\n\n{agent.signature}" if agent.signature else ""), "manual"
+    else:
+        draft, mode = _llm_draft(self, agent, item, examples)
     enabled = self.server.settings.data["send_enabled"]
     sent = mail_id in reply.load_sent(reply.sent_path(self.server.state_path))
     self._json(200, {"id": mail_id, "draft": draft, "mode": mode, "examples": len(examples),
@@ -495,6 +527,7 @@ _SETTINGS_ROUTES = {
     ("POST", "/api/settings"): _api_settings_save,
     ("POST", "/api/settings/test"): _api_settings_test,
     ("POST", "/api/google/disconnect"): _api_google_disconnect,
+    ("POST", "/api/google/connect"): _api_google_connect,
 }
 
 _ROUTES = {

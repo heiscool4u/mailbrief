@@ -45,9 +45,7 @@ def send_token_path() -> Path:
 
 def connect() -> Path:
     """답장 발송 연결을 만든다(브라우저 로그인). 터미널에서 한 번 실행한다."""
-    path = send_token_path()
-    gmail.load_credentials(token_path=path, scopes=SEND_SCOPES)
-    return path
+    return gmail.connect(send_token_path(), SEND_SCOPES)
 
 
 def load_send_service():

@@ -43,11 +43,30 @@ def _save_token(creds: Credentials, token_path: Path) -> None:
         f.write(creds.to_json())
 
 
-def _run_flow(credentials_path: Path, scopes: list[str] = SCOPES) -> Credentials:
+def _run_flow(credentials_path: Path, scopes: list[str] = SCOPES,
+              timeout: int | None = None) -> Credentials:
     if not credentials_path.is_file():
         raise FileNotFoundError(_SETUP_GUIDE.format(path=credentials_path))
     flow = InstalledAppFlow.from_client_secrets_file(str(credentials_path), scopes)
-    return flow.run_local_server(port=0)
+    return flow.run_local_server(port=0, timeout_seconds=timeout)
+
+
+def connect(token_path: str | Path, scopes: list[str] = SCOPES,
+            credentials_path: str | Path | None = None, timeout: int | None = None) -> Path:
+    """브라우저 Google 로그인으로 새 토큰을 만든다(설정 화면 버튼·connect-send 명령).
+
+    자동 실행 여부(MAILBRIEF_NONINTERACTIVE)와 상관없이 사용자가 직접 누른 경우에만 부른다.
+    """
+    cred_file = Path(credentials_path or os.environ.get("GMAIL_CREDENTIALS", "credentials.json"))
+    try:
+        creds = _run_flow(cred_file, scopes, timeout)
+    except FileNotFoundError:
+        raise
+    except Exception:  # noqa: BLE001 - 시간 초과·창 닫음·거부. 서버 응답은 출력하지 않는다
+        raise ValueError(
+            "Google 로그인을 마치지 못했다(시간 초과·취소·거부). 다시 누른다.") from None
+    _save_token(creds, Path(token_path))
+    return Path(token_path)
 
 
 def load_credentials(
