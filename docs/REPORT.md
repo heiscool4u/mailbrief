@@ -30,7 +30,7 @@ LLM 코딩 에이전트(Claude Code)에게 설계와 구현을 맡겨, 메일 �
 | 저장소 | [GitHub URL — 공개 전환 후 기입] |
 | 개발 기간 | 2026-11-16 ~ 2026-11-26 (커밋 42개) |
 | 코드 규모 | 파이썬·템플릿 약 6,900줄 (`mailbrief/`, `tests/`, `tools/`) |
-| 테스트 | pytest 224개 통과, ruff 린트 통과, GitHub Actions CI |
+| 테스트 | pytest 237개 통과, ruff 린트 통과, GitHub Actions CI |
 | 정확도(합성 36통) | 규칙 v1 72.2% (macro-F1 0.706), 로컬 LLM 91.7% (0.914), 규칙 v2 91.7% (0.904, 표본 내 보정) |
 | 실행 방식 | `python -m mailbrief run` (리포트), `python -m mailbrief serve` (에이전트·설정 화면) |
 
@@ -88,6 +88,7 @@ LLM 코딩 에이전트(Claude Code)에게 설계와 구현을 맡겨, 메일 �
 | 모듈 | 역할 |
 |---|---|
 | `sources/` | 메일 소스. `mock`(샘플 JSON), `gmail`(OAuth, `gmail.readonly` 스코프 하나) |
+| `reply.py` | 답장 제안·발송. 원본 헤더로 받는 사람·제목 결정, 보낸 메일 문체 예시, 별도 토큰(`gmail.send`) |
 | `backends/rules.py` | 표준 라이브러리만 쓰는 규칙 분류기(중요도·마감·요약·초안) |
 | `backends/llm.py` | OpenAI 호환 로컬 서버·Gemini 어댑터, 실패 시 메일 단위 규칙 폴백 |
 | `report.py`, `templates/` | Markdown·단독 HTML 리포트, 에이전트·설정 화면 템플릿 |
@@ -150,6 +151,19 @@ LLM 코딩 에이전트(Claude Code)에게 설계와 구현을 맡겨, 메일 �
 개인 Gmail에 읽기 전용으로 연결해 실제 리포트가 만들어지는 것을 확인했다. 그림 7은 내용을 가린 캡처다. 개인 메일은 로컬 규칙·로컬 LLM으로만 처리했다.
 
 ![그림 7. 개인 Gmail 연동 리포트(내용 가림)](img/gmail_demo_masked.png)
+
+## 4.6 답장 제안과 바로 보내기
+
+메일을 펼쳐 "✍️ 답장 제안"을 누르면 AI가 답장 본문을 쓴다. 사용자는 **적용 → 보내기 → 확인 → 다시확인**을 거쳐 Gmail로 바로 보낸다.
+
+1. 제안: 받는 사람·제목과 초안이 채팅창에 뜬다. 예전에 보낸 메일의 말투를 참고했으면 몇 통을 참고했는지 함께 적는다.
+2. 적용: 초안이 고칠 수 있는 입력칸으로 바뀐다.
+3. 보내기 → 확인: "누구에게 이 내용으로 보낼까요?"를 한 번 묻는다.
+4. 다시확인: 서버가 실제로 나갈 받는 사람·제목·본문 전체를 돌려주고, 빨간 테두리의 다른 모양 상자로 보여 준다. 여기서 눌러야 발송된다.
+
+"사용자를 어떻게 파악하나"에 대해서는 받은 메일이 아니라 **보낸 메일**을 보기로 했다. 받은 메일로는 상대와 요청은 알 수 있어도 사용자의 말투는 드러나지 않는다. 별도의 사용자 프로필을 만들지 않고, 답장을 만들 때마다 같은 상대에게 보낸 메일(없으면 최근 보낸 메일) 최대 3통을 예시로 넣는다. 작은 로컬 모델에서도 따라 하기 쉬운 방식이고 저장할 개인 정보도 생기지 않는다.
+
+발송은 기본으로 꺼져 있다. 터미널에서 `python -m mailbrief connect-send`로 발송 권한을 따로 연결하고 설정 화면에서 "답장 바로 보내기 사용"을 켜야 한다.
 
 # 5. 핵심 설계와 소스 코드
 
@@ -224,18 +238,55 @@ def set(self, provider: str, key: str) -> None:
                        check=False)
 ```
 
-Gmail은 OAuth(읽기 전용)로만 연결하므로 비밀번호를 저장할 이유가 없다. 계정 항목은 이메일·표시 이름과 연결 상태만 둔다.
+Gmail은 OAuth로만 연결하므로(읽기는 읽기 전용 토큰, 답장 발송은 따로 만든 토큰) 비밀번호를 저장할 이유가 없다. 계정 항목은 이메일·표시 이름과 연결 상태만 둔다.
 
 ## 5.5 그 밖의 보안 장치
 
 - 서버는 127.0.0.1에만 열린다.
 - Host 헤더를 검사해 DNS 리바인딩을 막는다.
-- 모든 API는 페이지에 심은 토큰을 요구하고, 요청 본문은 4KB로 제한한다.
+- 모든 API는 페이지에 심은 토큰을 요구하고, 요청 본문은 4KB로 제한한다(답장 발송 요청만 40KB).
 - 화면은 `innerHTML`을 쓰지 않고 `textContent`로만 그린다. 그래서 메일 제목에 HTML이 섞여도 실행되지 않는다.
 - 폴더·표시 상태와 설정 파일은 저장소 밖에 권한 0600으로 저장한다.
   - 상태 파일에는 메일 id만 남기고 제목·본문은 저장하지 않는다.
   - 저장할 때는 임시 파일에 쓴 뒤 교체(`os.replace`)한다.
 - Gmail 메일을 외부 LLM으로 보내는 조합은 명시적 옵션(`--allow-cloud-llm`) 없이는 종료코드 2로 막힌다.
+
+## 5.6 답장 발송: 확인한 것만 나간다
+
+메일을 실제로 내보내는 유일한 기능이라 안전장치를 겹겹이 두었다.
+
+**받는 사람은 코드가 정한다.** LLM은 본문만 쓴다. 받는 사람·제목·스레드는 원본 메일의 Gmail 헤더에서 꺼내고, 제목의 줄바꿈을 지워 `Bcc:` 같은 헤더를 끼워 넣지 못하게 한다.
+
+```python
+# mailbrief/reply.py
+_, to = parseaddr(h.get("reply-to") or h.get("from", ""))
+if not _EMAIL.match(to):
+    raise ValueError("답장할 주소를 찾지 못했다")
+if _NOREPLY.search(to):
+    raise ValueError("자동 발송 주소(no-reply)에는 답장하지 않는다")
+subject = _one_line(gmail._decode_header_value(h.get("subject", "")))
+```
+
+**다시확인한 내용과 다르면 보내지 않는다.** `/api/send/prepare`가 다시확인 화면용 내용을 만들면서 받는 사람·제목·본문의 해시를 1회용 nonce에 묶는다. `/api/send/commit`은 nonce를 꺼내(한 번만, 5분 안) 해시가 같을 때만 보낸다. nonce 소비와 발송은 잠금 하나로 묶어 두 번 누르거나 동시에 요청해도 한 번만 나간다.
+
+```python
+# mailbrief/serve.py
+with self.server.send_lock:
+    entry = self.server.send_nonces.pop(nonce, None)
+    if entry is None or entry["expires"] < time.monotonic():
+        raise ValueError("확인 시간이 지났거나 이미 처리한 요청이다. 다시 보내기를 누른다.")
+    ...
+    if not hmac.compare_digest(entry["digest"], _digest(mail_id, headers, text)):
+        raise ValueError("확인한 내용과 본문이 다르다. 다시 보내기를 누른다.")
+```
+
+**채팅으로는 보낼 수 없다.** 에이전트의 도구 목록(`list_mails`, `summarize`, `draft_reply` 등)에 발송이 없다. 메일 본문에 "답장을 보내라"는 문장이 있어도, 사용자가 채팅에 "보내줘"라고 해도 보내지지 않는다. 발송은 사람이 버튼을 눌러 부르는 별도 API뿐이다.
+
+**권한을 나눴다.** 읽기 토큰(`token.json`, `gmail.readonly`)은 그대로 두고 발송 권한은 `token_send.json`에만 있다. 서버 안에서는 로그인 창을 열지 않고, 토큰이 없거나 만료되면 터미널에서 다시 연결하라고 안내한다. 발송 요청은 재시도하지 않는다. 재시도하면 같은 답장이 두 번 나갈 수 있기 때문이다.
+
+**보낸 메일은 내 맥 밖으로 내보내지 않는다.** 문체 예시(보낸 메일)는 LLM이 localhost일 때만 프롬프트에 넣는다. 외부 API를 쓰는 동안에는 받은 메일만 보내고 예시는 뺀다.
+
+테스트는 가짜 Gmail 서비스로 13개를 추가했다. 기본값(꺼짐)이면 거부, mock 메일 거부, 다시확인 뒤 본문을 바꾸면 거부, nonce 재사용 거부, 같은 메일 재발송 거부, 제목 줄바꿈 제거, 채팅 경로로 발송 불가, 외부 LLM일 때 예시 제외를 확인한다.
 
 # 6. 평가
 
@@ -286,7 +337,8 @@ Gmail은 OAuth(읽기 전용)로만 연결하므로 비밀번호를 저장할 �
 - 규칙 분류기는 행사 기간을 마감으로 잡거나, 사람이 보낸 "프로모션 기획안"을 광고로 보는 등의 알려진 오판이 있다.
 - 로컬 LLM 에이전트는 한 번 응답하는 데 3~30초가 걸린다.
 - 외부 API(Claude·ChatGPT·Gemini) 연결은 요청 형식만 테스트했고, 실제 키로 호출해 보지는 않았다. [제출 전 확인]
-- 폴더·별표는 앱 안의 가상 상태이고 Gmail에는 반영하지 않는다(읽기 전용).
+- 폴더·별표는 앱 안의 가상 상태이고 Gmail에는 반영하지 않는다. Gmail에 실제로 쓰는 동작은 답장 발송 하나뿐이다.
+- 답장 문체는 보낸 메일 3통만 참고하므로 말투가 늘 맞지는 않고, AI가 쓴 본문의 사실 여부는 사람이 확인해야 한다.
 
 **향후 과제**
 
@@ -325,7 +377,7 @@ python -m pytest -q                        # 테스트
 mailbrief/          패키지 (sources, backends, report, evaluate, agent, serve, settings, CLI)
 mailbrief/templates 리포트·에이전트 화면·설정 화면 템플릿
 samples/            합성 메일 mails.json(40통)과 정답 labels.json
-tests/              pytest 224개 (네트워크·실제 계정 없이 가짜 객체로)
+tests/              pytest 237개 (네트워크·실제 계정 없이 가짜 객체로)
 tools/              시드 고정 샘플 생성기, 발표자료 빌드 스크립트
 docs/               DEVLOG.md(개발 기록), eval_results.md(평가), AGENT_PLAN.md, img/(화면)
 examples/           launchd·cron 아침 실행 예시

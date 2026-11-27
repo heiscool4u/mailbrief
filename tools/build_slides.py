@@ -155,7 +155,7 @@ def slide_problem(prs, n, total):
 def slide_architecture(prs, n, total):
     s = new_slide(prs, "구조: 소스 → 분류 백엔드 → 리포트, 각 단계는 교체 가능", n, total)
     cols = [
-        ("메일 소스", ["mock (합성 JSON 40통)", "gmail (읽기 전용 OAuth)"],
+        ("메일 소스", ["mock (합성 JSON 40통)", "gmail (읽기 전용 OAuth)", "답장 발송은 별도 토큰"],
          "fetch_unread(limit)"),
         ("분류 백엔드", ["rules (표준 라이브러리만)", "local (OpenAI 호환 서버)",
                     "gemini (REST)"], "analyze(mail) → Result"),
@@ -342,7 +342,7 @@ def slide_limits(prs, n, total):
         ("새로 만든 메일(또는 본인 동의를 받은 메일)로 v2를 다시 평가", {"gap": 14}),
         ("Gemini 쿼터가 풀리면 같은 36통으로 재측정", {"gap": 12}),
         ("마감 판단을 LLM과 규칙이 교차 확인하는 구조 검토", {"gap": 12}),
-        ("읽기 전용 유지: 이 도구는 메일을 보내지 않습니다", {"gap": 12}),
+        ("답장 발송은 기본 꺼짐, 두 번 확인 후에만 보냅니다", {"gap": 12}),
     ]
     text(s, MX, Inches(1.8), Inches(5.6), Inches(4.5), left, size=16, line_spacing=1.25)
     text(s, Inches(7.1), Inches(1.8), Inches(5.5), Inches(4.5), right, size=16, line_spacing=1.25)
