@@ -12,8 +12,8 @@ import base64
 import json
 import os
 import re
-from email.message import EmailMessage
 from datetime import UTC, datetime
+from email.message import EmailMessage
 from email.utils import parseaddr
 from pathlib import Path
 
@@ -72,8 +72,9 @@ def is_gmail_item(item_id: str, source_label: str | None) -> bool:
 
 
 # ---- 보낸 기록 ----
-# 앱 상태 파일(app_state.json)과 따로 둔다. 이동·표시 저장이 이 기록을 덮어쓰지 못하게 하려는 것이다.
-# 쓰기는 serve.py의 발송 잠금 안에서만 한다. 값은 "sending"(발송 시도 중·결과 미확인) 또는 보낸 시각.
+# 앱 상태 파일(app_state.json)과 따로 둔다. 이동·표시 저장이 이 기록을 덮어쓰지 못하게
+# 하려는 것이다. 쓰기는 serve.py의 발송 잠금 안에서만 한다.
+# 값은 "sending"(발송 시도 중·결과 미확인) 또는 보낸 시각.
 
 def sent_path(state_path: Path) -> Path:
     return Path(state_path).with_name("sent_replies.json")
