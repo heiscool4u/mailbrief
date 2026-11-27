@@ -107,9 +107,17 @@ input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px
     <div class="preview" id="preview"></div>
   </section>
 
+  <section aria-labelledby="h-send">
+    <h2 id="h-send">답장 바로 보내기</h2>
+    <p class="hint">켜면 답장 제안에서 적용 → 보내기 → 확인 → 다시확인을 거쳐 Gmail로 바로 보냅니다.
+      받는 사람과 제목은 원본 메일에서 정해지고, AI는 본문만 씁니다. 채팅으로는 보낼 수 없습니다.</p>
+    <label><input type="checkbox" id="sendon"> 답장 바로 보내기 사용</label>
+    <div class="status"><span id="sstate"></span></div>
+  </section>
+
   <section aria-labelledby="h-acc">
     <h2 id="h-acc">내 계정</h2>
-    <p class="hint">비밀번호는 받지 않습니다. Gmail은 Google 로그인(OAuth, 읽기 전용)으로 연결합니다.</p>
+    <p class="hint">비밀번호는 받지 않습니다. Gmail은 Google 로그인(OAuth, 읽기 전용)으로 연결합니다. 답장 발송 권한은 위에서 따로 연결합니다.</p>
     <label class="f" for="name">표시 이름</label>
     <input type="text" id="name" maxlength="40" autocomplete="name">
     <label class="f" for="email">내 이메일 주소</label>
@@ -157,6 +165,11 @@ function render(d) {
       el("span", {}, label, el("small", { text: d.remote.includes(p) ? "외부 API · 키 필요" : "무료 · 메일이 밖으로 안 나감" })));
   }));
   $("consent").checked = d.remote_consent;
+  $("sendon").checked = d.send_enabled;
+  $("sstate").replaceChildren(d.google_send.connected
+    ? el("span", { class: "dotok" }, "발송 연결됨 ", el("code", { text: d.google_send.file }))
+    : el("span", { class: "dotno" }, "발송 연결 안 됨 · 터미널에서 ",
+        el("code", { text: "python -m mailbrief connect-send" }), " 실행"));
   $("signature").value = d.signature; $("name").value = d.name; $("email").value = d.email;
   const g = d.google;
   $("gstate").replaceChildren(g.connected
@@ -193,6 +206,7 @@ function body(extra) {
   S.models[S.provider] = $("model").value.trim();
   const models = Object.fromEntries(Object.entries(S.models).filter(([, v]) => v));
   const b = { provider: S.provider, remote_consent: $("consent").checked, models,
+    send_enabled: $("sendon").checked,
     signature: $("signature").value, name: $("name").value, email: $("email").value, ...extra };
   const key = $("key").value.trim();
   if (key && S.data.remote.includes(S.provider)) b.api_keys = { [S.provider]: key };

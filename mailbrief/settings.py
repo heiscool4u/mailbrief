@@ -1,6 +1,6 @@
 """환경설정: AI 연결·서명·내 계정. 설정 파일에는 비밀값을 두지 않고 API 키는 macOS 키체인에 둔다.
 
-설정 파일(0600, 저장소 밖)에는 제공자·모델·서명·이메일·표시 이름만 남는다.
+설정 파일(0600, 저장소 밖)에는 제공자·모델·서명·이메일·표시 이름·답장 발송 스위치만 남는다.
 """
 
 import json
@@ -23,7 +23,7 @@ _EMAIL = re.compile(r"^[^@\s<>]{1,64}@[^@\s<>]{1,190}\.[A-Za-z]{2,}$")
 _KEY = re.compile(r"^[A-Za-z0-9_\-.]{16,300}$")
 _SERVICE = "mailbrief"
 DEFAULTS = {"provider": "local", "models": {}, "signature": "", "email": "", "name": "",
-            "remote_consent": False}
+            "remote_consent": False, "send_enabled": False}
 
 
 def default_path() -> Path:
@@ -92,6 +92,10 @@ class Settings:
             raise ValueError("외부 API를 쓰려면 메일 내용이 외부로 전송됨에 동의해야 한다")
         new["provider"] = provider
         new["remote_consent"] = bool(body.get("remote_consent", new["remote_consent"]))
+        send_enabled = body.get("send_enabled", new["send_enabled"])
+        if not isinstance(send_enabled, bool):
+            raise ValueError("답장 발송 설정이 올바르지 않다")
+        new["send_enabled"] = send_enabled
         for p, model in (body.get("models") or {}).items():
             if p not in PROVIDERS or not isinstance(model, str) or not _MODEL.match(model):
                 raise ValueError("모델 이름이 올바르지 않다")

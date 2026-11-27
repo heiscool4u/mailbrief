@@ -43,24 +43,28 @@ def _save_token(creds: Credentials, token_path: Path) -> None:
         f.write(creds.to_json())
 
 
-def _run_flow(credentials_path: Path) -> Credentials:
+def _run_flow(credentials_path: Path, scopes: list[str] = SCOPES) -> Credentials:
     if not credentials_path.is_file():
         raise FileNotFoundError(_SETUP_GUIDE.format(path=credentials_path))
-    flow = InstalledAppFlow.from_client_secrets_file(str(credentials_path), SCOPES)
+    flow = InstalledAppFlow.from_client_secrets_file(str(credentials_path), scopes)
     return flow.run_local_server(port=0)
 
 
 def load_credentials(
     credentials_path: str | Path | None = None,
     token_path: str | Path | None = None,
+    scopes: list[str] = SCOPES,
 ) -> Credentials:
-    """저장된 토큰을 읽고, 만료됐으면 refresh, 없으면 OAuth 흐름을 연다."""
+    """저장된 토큰을 읽고, 만료됐으면 refresh, 없으면 OAuth 흐름을 연다.
+
+    scopes는 답장 발송용 토큰(mailbrief.reply)만 다르게 넘긴다. 기본은 읽기 전용이다.
+    """
     cred_file = Path(credentials_path or os.environ.get("GMAIL_CREDENTIALS", "credentials.json"))
     token_file = Path(token_path or os.environ.get("GMAIL_TOKEN", "token.json"))
 
     creds = None
     if token_file.is_file():
-        creds = Credentials.from_authorized_user_file(str(token_file), SCOPES)
+        creds = Credentials.from_authorized_user_file(str(token_file), scopes)
     if creds and creds.valid:
         return creds
     if creds and creds.expired and creds.refresh_token:
@@ -76,7 +80,7 @@ def load_credentials(
             raise ValueError(
                 "Gmail 재인증이 필요하다. 터미널이나 앱에서 직접 한 번 실행해 로그인한다."
             )
-        creds = _run_flow(cred_file)
+        creds = _run_flow(cred_file, scopes)
     _save_token(creds, token_file)
     return creds
 

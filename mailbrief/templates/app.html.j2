@@ -101,6 +101,21 @@ main { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr
 .link b { color: var(--high); margin-right: 4px; }
 .draft { margin-top: 8px; background: var(--panel); border: 1px dashed var(--line); border-radius: 8px;
   padding: 8px 10px; font-size: 13px; }
+.reply { margin-top: 8px; display: grid; gap: 8px; }
+.reply .info { font-size: 12px; color: var(--muted); }
+.reply textarea { width: 100%; min-height: 140px; border: 1px solid var(--line); background: var(--panel);
+  color: var(--ink); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 13px; resize: vertical; }
+.reply .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.reply .step { border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 8px; padding: 8px 10px; }
+.reply .final { border: 2px solid var(--high); background: var(--high-soft); border-radius: 8px; padding: 10px; }
+.reply .final pre { white-space: pre-wrap; margin: 6px 0; font: inherit; font-size: 13px;
+  background: var(--panel); border-radius: 6px; padding: 8px; max-height: 260px; overflow: auto; }
+.rbtn { border: 0; background: var(--accent); color: #fff; border-radius: 6px; padding: 5px 12px;
+  font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.rbtn.ghost { background: transparent; color: var(--muted); border: 1px solid var(--line); font-weight: 400; }
+.rbtn.danger { background: var(--high); }
+.rbtn:disabled { opacity: .4; cursor: default; }
+.reply .warn { color: var(--high); font-weight: 600; font-size: 12px; }
 details.trace { margin-top: 8px; font-size: 12px; color: var(--muted); }
 details.trace summary { cursor: pointer; }
 details.trace ol { margin: 6px 0 0; padding-left: 18px; }
@@ -259,6 +274,7 @@ function actionBar(m) {
       { "aria-pressed": String(has("important")) }),
     btn("✉️ 읽지 않음으로", () => { S.open = null; setMark(m, "read", false); }),
     m.folder === "inbox" ? btn("🗂 보관", () => moveMail(m, "archive")) : btn("↩︎ 받은편지함", () => moveMail(m, "inbox")),
+    btn("✍️ 답장 제안", () => replyFlow(m)),
     folderPicker(m),
     m.folder !== "trash" ? btn("🗑 삭제", () => moveMail(m, "trash"), { class: "act danger" }) : null);
   return bar;
@@ -407,6 +423,90 @@ function traceView(r) {
       s.thought ? el("div", { text: s.thought }) : null,
       el("code", { text: `${s.tool}(${JSON.stringify(s.args)})` }),
       el("div", {}, el("code", { text: "→ " + JSON.stringify(s.result).slice(0, 160) }))))));
+}
+
+// ---- 답장: 제안 → 적용 → 보내기 → 확인 → 다시확인 ----------------------------
+// 받는 사람·제목은 서버가 원본 Gmail 헤더로 정한다. 다시확인 화면은 서버가 돌려준
+// 실제 발송 내용을 그대로 보여 주고, 서버는 그 내용과 한 글자라도 다르면 보내지 않는다.
+async function replyFlow(m) {
+  say("me", `「${m.subject}」 답장 제안해줘`);
+  const wait = say("bot", "답장을 쓰는 중…");
+  let r;
+  try { r = await api("POST", "/api/reply/draft", { id: m.id }); }
+  catch (e) { wait.textContent = e.message; return; }
+  wait.textContent = r.mode === "llm"
+    ? `답장 초안입니다.${r.examples ? ` 예전에 보내신 메일 ${r.examples}통의 말투를 참고했습니다.` : ""}`
+    : "AI 연결이 없어 기본 문장으로 만들었습니다.";
+  const box = el("div", { class: "reply" });
+  wait.append(box);
+  const info = [r.to ? `받는 사람 ${r.to}` : null, r.subject ? `제목 ${r.subject}` : null, r.note || null];
+  box.append(el("div", { class: "info", text: info.filter(Boolean).join(" · ") }),
+    el("div", { class: "draft", text: r.draft }));
+  const apply = el("button", { class: "rbtn", type: "button", text: "적용" });
+  box.append(el("div", { class: "row" }, apply));
+  apply.onclick = () => { apply.parentElement.remove(); editStep(box, m, r); };
+}
+
+function sendBlock(r) {
+  if (r.sent) return "이미 답장을 보낸 메일입니다.";
+  if (!r.to) return r.note || "Gmail에서 읽은 메일만 보낼 수 있습니다.";
+  if (!r.send_enabled) return "설정에서 '답장 바로 보내기'를 켜야 보낼 수 있습니다.";
+  return "";
+}
+
+function editStep(box, m, r) {
+  box.querySelector(".draft").remove();
+  const text = el("textarea", { "aria-label": "답장 본문" });
+  text.value = r.draft;
+  const why = sendBlock(r);
+  const sendBtn = el("button", { class: "rbtn", type: "button", text: "보내기" });
+  sendBtn.disabled = !r.can_send;
+  box.append(text, el("div", { class: "row" }, sendBtn, why ? el("span", { class: "info", text: why }) : null));
+  text.focus();
+  sendBtn.onclick = () => { sendBtn.disabled = true; text.readOnly = true; confirmStep(box, m, r, text, sendBtn); };
+}
+
+function confirmStep(box, m, r, text, sendBtn) {
+  const cancel = () => { step.remove(); text.readOnly = false; sendBtn.disabled = false; };
+  const ok = el("button", { class: "rbtn", type: "button", text: "확인" });
+  const step = el("div", { class: "step" },
+    el("div", { text: `${r.to}에게 이 내용으로 보낼까요?` }),
+    el("div", { class: "row" }, ok, el("button", { class: "rbtn ghost", type: "button", text: "취소", onclick: cancel })));
+  box.append(step);
+  ok.onclick = async () => {
+    ok.disabled = true;
+    let p;
+    try { p = await api("POST", "/api/send/prepare", { id: m.id, body: text.value }); }
+    catch (e) { step.replaceChildren(el("div", { text: e.message })); text.readOnly = false; sendBtn.disabled = false; return; }
+    step.remove();
+    finalStep(box, p, text, sendBtn);
+  };
+}
+
+function finalStep(box, p, text, sendBtn) {
+  const go = el("button", { class: "rbtn danger", type: "button", text: "다시확인 · 지금 보내기" });
+  const cancel = el("button", { class: "rbtn ghost", type: "button", text: "취소",
+    onclick: () => { fin.remove(); text.readOnly = false; sendBtn.disabled = false; } });
+  const fin = el("div", { class: "final" },
+    el("strong", { text: "마지막 확인 — 보내면 되돌릴 수 없습니다" }),
+    el("div", { class: "info", text: `받는 사람 ${p.to}` }),
+    p.warning ? el("div", { class: "warn", text: `⚠️ ${p.warning}` }) : null,
+    el("div", { class: "info", text: `제목 ${p.subject}` }),
+    el("pre", { text: p.body }),
+    el("div", { class: "row" }, cancel, go));
+  box.append(fin);
+  fin.scrollIntoView({ block: "nearest" });
+  go.onclick = async () => {
+    go.disabled = true; cancel.disabled = true;
+    try {
+      const c = await api("POST", "/api/send/commit", { nonce: p.nonce, body: p.body });
+      fin.replaceChildren(el("strong", { text: `보냈습니다 → ${c.to}` }));
+      text.remove();
+    } catch (e) {
+      fin.replaceChildren(el("div", { text: e.message }));
+      text.readOnly = false; sendBtn.disabled = false;
+    }
+  };
 }
 
 async function downloadIcs(id) {

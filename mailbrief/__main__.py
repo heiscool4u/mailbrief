@@ -67,6 +67,7 @@ def build_parser() -> argparse.ArgumentParser:
     wk.add_argument("--out", default="out", metavar="DIR", help="run이 리포트를 쓴 폴더")
     wk.add_argument("--days", type=_positive_int, default=7, metavar="N", help="기간(일, 기본 7)")
     wk.add_argument("--feedback", metavar="PATH", help="정정 기록 파일(기본: 개인 폴더)")
+    sub.add_parser("connect-send", help="답장 바로 보내기용 Gmail 연결(읽기+발송 권한)을 만든다")
     return parser
 
 
@@ -245,6 +246,15 @@ def _cmd_weekly(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_connect_send(args: argparse.Namespace) -> int:
+    from mailbrief import reply
+
+    path = reply.connect()
+    print(f"답장 발송 연결을 저장했다: {path} (읽기 전용 token.json은 그대로)")
+    print("설정 화면에서 '답장 바로 보내기'를 켜야 실제로 보낼 수 있다.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     handler = {
@@ -252,6 +262,7 @@ def main(argv: list[str] | None = None) -> int:
         "eval": _cmd_eval,
         "serve": _cmd_serve,
         "weekly": _cmd_weekly,
+        "connect-send": _cmd_connect_send,
     }[args.command]
     try:
         return handler(args)
