@@ -232,7 +232,8 @@ def clean_attachments(items) -> list[dict]:
         if not isinstance(item, dict) or not isinstance(item.get("data"), str):
             raise ValueError("첨부 형식이 아니다")
         # 경로와 줄바꿈을 지운 파일 이름만 쓴다
-        name = _one_line(str(item.get("name") or "첨부")).replace("/", "_").replace("\\", "_")[:150]
+        name = re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+", " ", str(item.get("name") or ""))
+        name = name.strip().replace("/", "_").replace("\\", "_")[:150] or "첨부"
         try:
             data = base64.b64decode(item["data"], validate=True)
         except (binascii.Error, ValueError):

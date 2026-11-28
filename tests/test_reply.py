@@ -381,3 +381,18 @@ def test_account_endpoint_shows_sender(env):
         "Host": f"127.0.0.1:{srv.server_port}", "X-Mailbrief-Token": srv.token})
     r = json.loads(conn.getresponse().read().decode("utf-8"))
     assert r["from"] == "me@example.com" and r["can_send"] is False  # 기본은 발송 꺼짐
+
+
+def test_attachment_name_control_chars_removed():
+    att = reply.clean_attachments([{"name": "a\x0bb\r\n.txt", "data": _b64(b"x")}])
+    assert att[0]["name"] == "a b .txt"
+    msg = reply.build_message({"to": "a@x.com", "subject": "s"}, "본문", att)
+    assert msg.as_bytes()
+
+
+def test_pending_confirmations_are_capped(env):
+    srv, _, _ = env
+    _enable(srv)
+    for _ in range(8):
+        assert _call(srv, "/api/send/prepare", {"to": "a@example.com", "body": "본문"})[0] == 200
+    assert len(srv.send_nonces) == 5

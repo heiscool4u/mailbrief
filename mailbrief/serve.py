@@ -26,6 +26,7 @@ HOST = "127.0.0.1"
 _MAX_BODY = 4096
 _SEND_MAX_BODY = 15 * 1024 * 1024  # 본문 + 첨부 10MB(base64로 약 13.4MB)
 _NONCE_TTL = 300  # 발송 확인 화면이 유효한 시간(초)
+_NONCE_MAX = 5  # 첨부를 메모리에 들고 있으므로 확인 대기는 이 개수까지만
 _LOGIN_TIMEOUT = 180  # 설정 화면 Google 로그인 대기(초)
 _LOGIN_LOCK = threading.Lock()  # 로그인 창은 한 번에 하나만
 
@@ -506,6 +507,9 @@ def _api_send_prepare(self: _Handler, agent: Agent, data: dict, body: dict) -> N
         raise ValueError("본문이 없다")
     mail_id, headers = _compose(self, agent, data, body)
     attachments = reply.clean_attachments(body.get("attachments"))
+    # 실제로 보낼 MIME을 여기서 한 번 만들어 본다.
+    # 첨부 이름 같은 문제가 'sending' 기록 전에 걸러진다.
+    reply.build_message(headers, body["body"], attachments).as_bytes()
     text = reply.build_message(headers, body["body"]).get_content().strip()
     try:
         sender = _gmail_call(reply.account_address, self.server.send_service_factory())
@@ -517,6 +521,8 @@ def _api_send_prepare(self: _Handler, agent: Agent, data: dict, body: dict) -> N
         nonces = self.server.send_nonces
         for key in [k for k, v in nonces.items() if v["expires"] < now]:
             del nonces[key]
+        while len(nonces) >= _NONCE_MAX:  # 가장 오래된 것부터 버린다(dict는 넣은 순서)
+            del nonces[next(iter(nonces))]
         nonces[nonce] = {"id": mail_id, "headers": headers, "text": text,
                          "attachments": attachments, "expires": now + _NONCE_TTL,
                          "digest": _digest(mail_id, headers, text, attachments)}
