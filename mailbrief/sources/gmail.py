@@ -245,17 +245,20 @@ class GmailSource:
                 break
         return ids if limit is None else ids[:limit]
 
-    def fetch_unread(self, limit: int | None = None) -> list[Mail]:
+    def fetch_unread(self, limit: int | None = None, progress=None) -> list[Mail]:
+        """progress(done, total)를 주면 메일 한 통을 받을 때마다 부른다(앱 로딩 화면용)."""
         from googleapiclient.errors import HttpError
 
         messages = self._get_service().users().messages()
         try:
-            return [
-                parse_message(
-                    messages.get(userId="me", id=mid, format="full").execute(num_retries=RETRIES)
-                )
-                for mid in self._list_ids(limit)
-            ]
+            ids = self._list_ids(limit)
+            mails = []
+            for mid in ids:
+                raw = messages.get(userId="me", id=mid, format="full").execute(num_retries=RETRIES)
+                mails.append(parse_message(raw))
+                if progress:
+                    progress(len(mails), len(ids))
+            return mails
         except HttpError as exc:
             # 응답 본문에는 계정 정보가 섞일 수 있어 상태 코드만 알린다.
             raise ValueError(

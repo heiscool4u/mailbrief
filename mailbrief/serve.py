@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
-from mailbrief import feedback, reply, report
+from mailbrief import feedback, progress, reply, report
 from mailbrief.agent import LOCAL_DEFAULT_URL, Agent, LocalLLM, RemoteLLM, ToolError
 from mailbrief.categories import classify
 from mailbrief.ics import make_ics
@@ -118,6 +118,10 @@ class _Handler(BaseHTTPRequestHandler):
             return self._reply(200, report.render_app(self.server.token))
         if path == "/settings":
             return self._reply(200, report.render_settings(self.server.token))
+        if path == "/loading":  # 앱 실행 직후 0→100% 화면. 끝나면 /app으로 간다
+            return self._reply(200, report.render_loading())
+        if path == "/progress":  # 단계 문구와 숫자만 담겨 있어 토큰 없이 읽는다(Host 검사는 위에서)
+            return self._json(200, progress.read(self.server.out_dir))
         if path.startswith("/api/"):
             return self._api("GET", path)
         if path != "/":

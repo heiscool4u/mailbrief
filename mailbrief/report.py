@@ -164,6 +164,11 @@ def render_settings(token: str) -> str:
     return _env().get_template("settings.html.j2").render(token=token)
 
 
+def render_loading() -> str:
+    """앱 실행 직후 로딩 화면(진행률은 /progress를 읽는다)."""
+    return _env().get_template("loading.html.j2").render()
+
+
 def iter_items(context: dict) -> list[dict]:
     """사이드카의 메일 항목을 평평한 목록으로 돌려준다.
 

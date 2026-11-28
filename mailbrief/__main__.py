@@ -14,6 +14,7 @@ from mailbrief import evaluate, feedback
 from mailbrief.backends.llm import LOCAL_DEFAULT_URL, LLMBackend
 from mailbrief.backends.rules import RulesBackend
 from mailbrief.models import Mail, Priority, Result
+from mailbrief.progress import Progress, path_for
 from mailbrief.report import load_sidecar, render_reports, sidecar_paths
 from mailbrief.sources.mock import DEFAULT_PATH, MockSource
 
@@ -47,6 +48,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     run.add_argument("--out", default="out", metavar="DIR", help="리포트 출력 폴더")
     run.add_argument("--date", metavar="YYYY-MM-DD", help="리포트 날짜")
+    run.add_argument("--progress", action="store_true",
+                     help="진행률을 출력 폴더의 .progress.json에 기록(앱 로딩 화면용)")
     run.add_argument(
         "--allow-cloud-llm",
         action="store_true",
@@ -127,6 +130,18 @@ def _sends_off_machine(backend: str) -> bool:
 
 
 def _cmd_run(args: argparse.Namespace) -> int:
+    progress = Progress(path_for(args.out) if args.progress else None)
+    try:
+        code = _run(args, progress)
+    except Exception as exc:
+        progress(100, f"메일을 가져오지 못했다: {str(exc)[:120]}", "error")
+        raise
+    if code:
+        progress(100, "실행 조건 오류", "error")
+    return code
+
+
+def _run(args: argparse.Namespace, progress: Progress) -> int:
     if args.source == "gmail" and _sends_off_machine(args.backend) and not args.allow_cloud_llm:
         print(
             "mailbrief: 오류: --source gmail과 이 백엔드를 함께 쓰면 메일 내용이 "
@@ -141,8 +156,17 @@ def _cmd_run(args: argparse.Namespace) -> int:
         return 2
     explicit_date = _parse_date(args.date) if args.date else None
     backend = _make_backend(args.backend)
-    mails = _make_source(args.source, args.mock_file, args.days).fetch_unread(args.limit)
-    results = [backend.analyze(mail) for mail in mails]
+    progress(3, "메일함에 연결하는 중")
+    source = _make_source(args.source, args.mock_file, args.days)
+    if args.progress:
+        mails = source.fetch_unread(args.limit, progress=progress.span(5, 75, "메일 가져오는 중"))
+    else:
+        mails = source.fetch_unread(args.limit)
+    classify = progress.span(75, 95, "중요도 분류 중")
+    results = []
+    for mail in mails:
+        results.append(backend.analyze(mail))
+        classify(len(results), len(mails))
     if explicit_date:
         report_date = explicit_date
     elif args.source == "mock":
@@ -158,6 +182,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         backend_label,
     )
     counts = Counter(r.priority for r in results)
+    progress(100, f"완료: 메일 {len(mails)}통", "done")
     print(
         f"처리한 메일: {len(mails)}통 "
         f"(HIGH {counts[Priority.HIGH]} / MEDIUM {counts[Priority.MEDIUM]}"

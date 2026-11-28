@@ -50,7 +50,7 @@ python -m ruff check .           # 린트
 ```
 python -m mailbrief run [--source {mock,gmail}] [--mock-file PATH]
                         [--backend {rules,gemini,local}] [--limit N] [--days N]
-                        [--out DIR] [--date YYYY-MM-DD] [--allow-cloud-llm]
+                        [--out DIR] [--date YYYY-MM-DD] [--allow-cloud-llm] [--progress]
 python -m mailbrief eval [--backend ...] [--save FILE] [--from-saved FILE] [--out FILE]
 ```
 
@@ -174,12 +174,24 @@ python -m mailbrief serve --out out        # → http://127.0.0.1:8765/app
 - 보낸 기록은 `sent_replies.json`(앱 상태 파일 옆, 0600)에 메일 id와 시각만 남습니다. 보내기 직전에 "sending"을 먼저 적어 두므로, 네트워크 오류로 결과를 모르면 그 메일은 다시 보내지 않고 Gmail 보낸편지함을 확인하라고 안내합니다. 발송 요청은 재시도하지 않습니다.
 - 보낸 사람(From)과 답장 받을 주소(Reply-To)가 다르면 다시확인 화면에 경고를 띄웁니다(피싱 메일 대비).
 
+## 앱처럼 실행하기(로딩 화면)
+
+`run --progress`는 진행률(단계 문구와 숫자만)을 출력 폴더의 `.progress.json`에 씁니다. `serve`의 `/loading` 화면이 이것을 읽어 0→100%를 보여 주고, 끝나면 메일 화면(`/app`)으로 넘어갑니다. 실패하면 원인과 "지난 메일로 열기" 버튼을 보여 주고 잠시 뒤 지난 메일로 엽니다.
+
+```bash
+python -m mailbrief serve --out out &                 # 서버를 먼저
+open http://127.0.0.1:8765/loading                    # 로딩 화면
+python -m mailbrief run --source gmail --out out --progress
+```
+
+이 세 줄을 셸 스크립트로 묶고 macOS 앱(AppleScript `do shell script "… &"`)에서 부르면, 앱을 누를 때 서버가 뒤에서 뜨고 로딩 화면을 거쳐 메일 화면이 열립니다.
+
 ## 저장소 구성
 
 ```
 mailbrief/          패키지 (sources, backends, report, evaluate, CLI)
 samples/            합성 메일 mails.json(40통)과 정답 labels.json
-tests/              pytest 243개 (네트워크·실제 계정 없이 가짜 객체로)
+tests/              pytest 248개 (네트워크·실제 계정 없이 가짜 객체로)
 tools/gen_mails.py  시드 고정 샘플 생성기
 docs/               DEVLOG.md(개발 기록), eval_results.md(평가), eval/(저장본)
 examples/           launchd·cron 아침 실행 예시

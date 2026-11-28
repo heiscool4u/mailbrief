@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>메일 브리핑</title>
+<style>
+:root {
+  --bg: #f4f2ee; --panel: #fffdfa; --ink: #1d1b18; --muted: #6b665e; --line: #e2ddd4;
+  --accent: #2f5d50; --accent-soft: #e3eee9; --high: #b3412e;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #161514; --panel: #1f1e1c; --ink: #ece8e1; --muted: #a29c92; --line: #34322e;
+    --accent: #7fc3ae; --accent-soft: #23332e; --high: #f08a76; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--ink);
+  font: 14px/1.5 -apple-system, "Apple SD Gothic Neo", "Pretendard", system-ui, sans-serif; }
+.wrap { width: min(440px, calc(100vw - 32px)); }
+.name { font-size: 15px; font-weight: 600; letter-spacing: -.01em; color: var(--muted); }
+.pct { font-size: 64px; font-weight: 700; letter-spacing: -.03em; line-height: 1.1; margin: 6px 0 14px;
+  font-variant-numeric: tabular-nums; }
+.pct small { font-size: 28px; color: var(--muted); margin-left: 2px; }
+.bar { height: 6px; background: var(--line); border-radius: 999px; overflow: hidden; }
+.fill { height: 100%; width: 0; background: var(--accent); border-radius: 999px; }
+.msg { margin-top: 12px; min-height: 21px; color: var(--muted); }
+.msg.bad { color: var(--high); }
+.go { margin-top: 14px; border: 0; background: var(--accent); color: #fff; border-radius: 8px; padding: 8px 14px;
+  font: inherit; font-weight: 600; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .fill { transition: none; } }
+</style>
+</head>
+<body>
+<main class="wrap" aria-live="polite">
+  <div class="name">메일 브리핑</div>
+  <div class="pct"><span id="num">0</span><small>%</small></div>
+  <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="bar"><div class="fill" id="fill"></div></div>
+  <div class="msg" id="msg">준비하는 중</div>
+  <button class="go" id="go" type="button" hidden>지난 메일로 열기</button>
+</main>
+<script>
+"use strict";
+// 서버(/progress)가 알려 주는 실제 진행률(target)을 화면 숫자(shown)가 부드럽게 따라간다.
+// 단계 사이에 기록이 잠깐 없어도 멈춰 보이지 않게, 다음 기록 전까지 조금씩(최대 +8%) 앞서 나간다.
+const $ = (id) => document.getElementById(id);
+const STALE_MS = 180_000;  // Google 재로그인 시간까지 감안. 이만큼 기록이 안 바뀌면 멈춘 것으로 보고 지난 메일로 연다
+let shown = 0, target = 0, creep = 0, state = "running", lastTs = 0, seenAt = Date.now(), leaving = false;
+
+function open() { if (!leaving) { leaving = true; location.replace("/app"); } }
+
+function fail(text) {
+  state = "error";
+  $("msg").textContent = text; $("msg").className = "msg bad";
+  $("go").hidden = false; setTimeout(open, 6000);
+}
+
+async function poll() {
+  if (state !== "running") return;
+  try {
+    const p = await (await fetch("/progress", { cache: "no-store" })).json();
+    if (p.state === "none") return open();  // 실행 중인 작업이 없으면 바로 메일 화면
+    if (p.ts !== lastTs) { lastTs = p.ts; seenAt = Date.now(); }
+    if (p.state === "done") { target = 100; state = "done"; $("msg").textContent = p.msg || "완료"; return; }
+    if (p.state === "error") return fail(`${p.msg || "메일을 가져오지 못했습니다"} · 잠시 뒤 지난 메일로 엽니다`);
+    target = Math.max(target, p.pct || 0); creep = Math.max(creep, target);
+    $("msg").textContent = p.msg || "";
+    if (Date.now() - seenAt > STALE_MS) fail("응답이 없어 지난 메일로 엽니다");
+  } catch { /* 서버가 막 뜨는 중일 수 있다. 다음 주기에 다시 묻는다 */ }
+  setTimeout(poll, 400);
+}
+
+function frame() {
+  if (state === "running") creep = Math.min(creep + 0.03, target + 8, 99);
+  const goal = state === "done" ? 100 : Math.max(target, creep);
+  shown += (goal - shown) * 0.08;
+  if (goal - shown < 0.3) shown = goal;
+  const n = Math.floor(shown);
+  $("num").textContent = n; $("fill").style.width = `${shown}%`; $("bar").setAttribute("aria-valuenow", n);
+  if (state === "done" && n >= 100) return setTimeout(open, 350);
+  requestAnimationFrame(frame);
+}
+
+$("go").onclick = open;
+poll(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>

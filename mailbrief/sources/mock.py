@@ -39,10 +39,13 @@ class MockSource:
     def __init__(self, path: str | Path | None = None) -> None:
         self.path = Path(path) if path is not None else DEFAULT_PATH
 
-    def fetch_unread(self, limit: int | None = None) -> list[Mail]:
+    def fetch_unread(self, limit: int | None = None, progress=None) -> list[Mail]:
         data = json.loads(self.path.read_text(encoding="utf-8"))
         if not isinstance(data, list):
             raise ValueError(f"{self.path.name}: 최상위가 배열이 아니다")
         mails = [_to_mail(item, i) for i, item in enumerate(data)]
         unread = [m for m in mails if m.is_unread]
-        return unread if limit is None else unread[:limit]
+        unread = unread if limit is None else unread[:limit]
+        if progress:
+            progress(len(unread), len(unread))
+        return unread
