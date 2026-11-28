@@ -340,7 +340,7 @@ function renderCtx(detail) {
   ctx.replaceChildren(document.createTextNode(`선택한 메일: ${detail.subject}`),
     el("div", { class: "chips" }, ...detail.chips.map((c) =>
       el("button", { class: "chip", type: "button", text: c === "ics" ? `📅 ${detail.deadline.slice(5)} 일정 추가` : CHIP_LABEL[c],
-        onclick: () => tool(c, detail.id) }))));
+        onclick: () => c === "draft" ? replyFlow(mailById(detail.id)) : tool(c, detail.id) }))));
 }
 
 function say(who, text) {
@@ -409,7 +409,12 @@ async function show(r) {
   }
   if (moved.length || (fx.undone || []).length) await load();
   const node = say("bot", r.reply);
-  if (fx.draft) node.append(el("div", { class: "draft", text: fx.draft.draft }));
+  if (fx.draft) {  // 대화로 받은 초안도 고쳐서 보낼 수 있게 같은 답장 화면으로 넘긴다
+    const m = mailById(fx.draft.id);
+    node.append(el("div", { class: "draft", text: fx.draft.draft }));
+    if (m) node.append(el("div", { class: "row" }, el("button", { class: "rbtn", type: "button",
+      text: "✏️ 이 초안 고쳐 쓰기", onclick: (e) => { e.target.parentElement.remove(); writeFlow(m, fx.draft.draft); } })));
+  }
   if (fx.ics) downloadIcs(fx.ics);
   if (r.trace && r.trace.length) node.append(traceView(r));
   if (fx.action_id) node.append(el("button", { class: "undo", text: "되돌리기",
@@ -450,9 +455,11 @@ async function replyFlow(m) {
   apply.onclick = () => { apply.parentElement.remove(); editStep(box, m, r); };
 }
 
-// 직접 쓰기: AI 없이 빈 입력칸(서명만)에서 시작해 같은 보내기·확인·다시확인을 거친다.
-async function writeFlow(m) {
-  const node = say("bot", `「${m.subject}」 답장을 직접 씁니다.`);
+function mailById(id) { return S.data.mails.find((x) => x.id === id); }
+
+// 직접 쓰기: AI 없이 빈 입력칸(서명만, 또는 대화로 받은 초안)에서 시작해 같은 보내기·확인·다시확인을 거친다.
+async function writeFlow(m, draft) {
+  const node = say("bot", `「${m.subject}」 답장을 ${draft ? "고쳐" : "직접"} 씁니다.`);
   let r;
   try { r = await api("POST", "/api/reply/draft", { id: m.id, manual: true }); }
   catch (e) { node.textContent = e.message; return; }
@@ -461,6 +468,7 @@ async function writeFlow(m) {
   box.append(el("div", { class: "info", text: info.filter(Boolean).join(" · ") }),
     el("div", { class: "draft", text: "" }));
   node.append(box);
+  if (draft) r.draft = draft;
   editStep(box, m, r);
   const ta = box.querySelector("textarea");
   ta.placeholder = "답장 내용을 쓰세요";
