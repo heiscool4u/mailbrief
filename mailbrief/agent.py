@@ -48,7 +48,8 @@ class LocalLLM:
     """OpenAI 호환 로컬 서버 클라이언트. 생성은 from_env로 하고 외부 주소는 거부한다."""
 
     def __init__(self, base_url: str, model: str, api_key: str | None = None,
-                 transport: Callable | None = None, timeout: float = 20.0):
+                 transport: Callable | None = None, timeout: float = 120.0):
+        # 로컬 서버는 쉬는 동안 모델을 내렸다가 요청이 오면 다시 올린다. 그 시간까지 기다린다.
         host = urlsplit(base_url).hostname
         if host not in _LOCAL_HOSTS:
             raise ValueError("에이전트 LLM은 내 컴퓨터(localhost)에서만 쓴다")

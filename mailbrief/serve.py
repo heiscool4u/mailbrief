@@ -361,7 +361,11 @@ def _api_settings_test(self: _Handler, body: dict) -> None:
     start = time.monotonic()
     try:
         reply = llm.chat([{"role": "user", "content": "연결 확인입니다. OK라고만 답하세요."}], 20)
-    except Exception as exc:  # noqa: BLE001 - 원인을 짧게 보여 주고 끝낸다
+    except Exception as exc:  # noqa: BLE001 - 원인을 짧게 보여 준다
+        if getattr(exc, "code", None) == 401:
+            msg = ("연결 실패: AI 서버가 API 키를 요구한다(HTTP 401). "
+                   "LOCAL_LLM_API_KEY 환경 변수에 키를 넣고 서버를 다시 띄운다.")
+            raise ValueError(msg) from None
         raise ValueError(f"연결 실패: {type(exc).__name__} {str(exc)[:80]}") from None
     self._json(200, {"ok": True, "reply": (reply or "")[:40], "model": llm.model,
                      "seconds": round(time.monotonic() - start, 1)})
