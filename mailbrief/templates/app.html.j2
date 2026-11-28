@@ -27,7 +27,9 @@ body { margin: 0; background: var(--bg); color: var(--ink);
   font: 14px/1.5 -apple-system, "Apple SD Gothic Neo", "Pretendard", system-ui, sans-serif; }
 header { display: flex; align-items: baseline; gap: 12px; padding: 14px 20px 10px; }
 header h1 { font-size: 17px; margin: 0; letter-spacing: -.01em; }
-header .gear { margin-left: auto; color: var(--accent); text-decoration: none; font-size: 13px; }
+header .gear { color: var(--accent); text-decoration: none; font-size: 13px; }
+header .new { margin-left: auto; border: 0; background: var(--accent); color: #fff; border-radius: 8px;
+  padding: 5px 12px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 header .meta { color: var(--muted); font-size: 12px; }
 main { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); gap: 14px;
   padding: 0 20px 20px; height: calc(100vh - 52px); }
@@ -103,19 +105,45 @@ main { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr
   padding: 8px 10px; font-size: 13px; }
 .reply { margin-top: 8px; display: grid; gap: 8px; }
 .reply .info { font-size: 12px; color: var(--muted); }
-.reply textarea { width: 100%; min-height: 140px; border: 1px solid var(--line); background: var(--panel);
-  color: var(--ink); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 13px; resize: vertical; }
 .reply .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.reply .step { border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 8px; padding: 8px 10px; }
-.reply .final { border: 2px solid var(--high); background: var(--high-soft); border-radius: 8px; padding: 10px; }
-.reply .final pre { white-space: pre-wrap; margin: 6px 0; font: inherit; font-size: 13px;
-  background: var(--panel); border-radius: 6px; padding: 8px; max-height: 260px; overflow: auto; }
 .rbtn { border: 0; background: var(--accent); color: #fff; border-radius: 6px; padding: 5px 12px;
   font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .rbtn.ghost { background: transparent; color: var(--muted); border: 1px solid var(--line); font-weight: 400; }
 .rbtn.danger { background: var(--high); }
 .rbtn:disabled { opacity: .4; cursor: default; }
-.reply .warn { color: var(--high); font-weight: 600; font-size: 12px; }
+/* 작성 창(팝업) */
+.cmp-back { position: fixed; inset: 0; background: rgba(20,18,15,.38); display: grid; place-items: center;
+  padding: 16px; z-index: 50; }
+.cmp { width: min(700px, 100%); max-height: calc(100vh - 32px); overflow: auto; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 24px 64px rgba(0,0,0,.28); }
+.cmp-head { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line);
+  font-weight: 600; position: sticky; top: 0; background: var(--panel); }
+.cmp-head span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmp-x { margin-left: auto; border: 0; background: none; color: var(--muted); font-size: 16px; cursor: pointer; }
+.cmp fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.cmp-row { display: grid; grid-template-columns: 76px 1fr; align-items: center; gap: 8px; padding: 0 16px;
+  border-bottom: 1px solid var(--line); }
+.cmp-row label { color: var(--muted); font-size: 12px; }
+.cmp-row input { border: 0; background: transparent; color: var(--ink); font: inherit; padding: 10px 0; outline: none;
+  min-width: 0; }
+.cmp-from { padding: 10px 0; color: var(--muted); }
+.cmp textarea { display: block; width: 100%; min-height: 280px; border: 0; padding: 12px 16px; resize: vertical;
+  background: transparent; color: var(--ink); font: inherit; line-height: 1.65; outline: none; }
+.cmp fieldset:disabled input, .cmp fieldset:disabled textarea { color: var(--muted); }
+.cmp-files { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 8px; }
+.cmp-file { font-size: 12px; border: 1px solid var(--line); border-radius: 999px; padding: 2px 4px 2px 10px; }
+.cmp-file button { border: 0; background: none; color: var(--muted); cursor: pointer; }
+.cmp-status { padding: 0 16px; display: grid; gap: 8px; }
+.cmp-status:not(:empty) { padding: 10px 16px 0; }
+.cmp .step { border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 8px; padding: 8px 10px; }
+.cmp .final { border: 2px solid var(--high); background: var(--high-soft); border-radius: 8px; padding: 10px; }
+.cmp .final pre { white-space: pre-wrap; margin: 6px 0; font: inherit; font-size: 13px; max-height: 200px; overflow: auto; }
+.cmp .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.cmp .info { font-size: 12px; color: var(--muted); }
+.cmp .warn { color: var(--high); font-weight: 600; font-size: 12px; }
+.cmp-foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 16px;
+  border-top: 1px solid var(--line); margin-top: 10px; position: sticky; bottom: 0; background: var(--panel); }
+.cmp-foot .rbtn { padding: 7px 16px; }
 details.trace { margin-top: 8px; font-size: 12px; color: var(--muted); }
 details.trace summary { cursor: pointer; }
 details.trace ol { margin: 6px 0 0; padding-left: 18px; }
@@ -146,7 +174,7 @@ form button { border: 0; background: var(--accent); color: #fff; border-radius: 
 </style>
 </head>
 <body>
-<header><h1>메일 브리핑 에이전트</h1><span class="meta" id="meta"></span><a class="gear" href="/settings">⚙️ 설정</a></header>
+<header><h1>메일 브리핑 에이전트</h1><span class="meta" id="meta"></span><button class="new" id="newmail" type="button">✉️ 새 메일</button><a class="gear" href="/settings">⚙️ 설정</a></header>
 <main>
   <section class="pane" aria-label="메일 목록">
     <nav class="tabs" id="tabs" role="tablist"></nav>
@@ -452,27 +480,19 @@ async function replyFlow(m) {
     el("div", { class: "draft", text: r.draft }));
   const apply = el("button", { class: "rbtn", type: "button", text: "적용" });
   box.append(el("div", { class: "row" }, apply));
-  apply.onclick = () => { apply.parentElement.remove(); editStep(box, m, r); };
+  apply.onclick = () => compose({ mail: m, to: r.to, subject: r.subject, body: r.draft,
+    sendable: r.can_send, why: sendBlock(r) });
 }
 
 function mailById(id) { return S.data.mails.find((x) => x.id === id); }
 
 // 직접 쓰기: AI 없이 빈 입력칸(서명만, 또는 대화로 받은 초안)에서 시작해 같은 보내기·확인·다시확인을 거친다.
 async function writeFlow(m, draft) {
-  const node = say("bot", `「${m.subject}」 답장을 ${draft ? "고쳐" : "직접"} 씁니다.`);
   let r;
   try { r = await api("POST", "/api/reply/draft", { id: m.id, manual: true }); }
-  catch (e) { node.textContent = e.message; return; }
-  const box = el("div", { class: "reply" });
-  const info = [r.to ? `받는 사람 ${r.to}` : null, r.subject ? `제목 ${r.subject}` : null, r.note || null];
-  box.append(el("div", { class: "info", text: info.filter(Boolean).join(" · ") }),
-    el("div", { class: "draft", text: "" }));
-  node.append(box);
-  if (draft) r.draft = draft;
-  editStep(box, m, r);
-  const ta = box.querySelector("textarea");
-  ta.placeholder = "답장 내용을 쓰세요";
-  ta.setSelectionRange(0, 0);
+  catch (e) { say("bot", e.message); return; }
+  compose({ mail: m, to: r.to, subject: r.subject, body: draft || r.draft,
+    sendable: r.can_send, why: sendBlock(r) });
 }
 
 function sendBlock(r) {
@@ -482,59 +502,134 @@ function sendBlock(r) {
   return "";
 }
 
-function editStep(box, m, r) {
-  box.querySelector(".draft").remove();
-  const text = el("textarea", { "aria-label": "답장 본문" });
-  text.value = r.draft;
-  const why = sendBlock(r);
+// ---- 작성 창(팝업): 답장·새 메일 -------------------------------------------------
+// 보내기 → 확인 → 다시확인(서버가 돌려준 실제 발송 내용) → 발송. 확인하는 동안 입력칸은 잠근다.
+const ATTACH_LIMIT = 10 * 1024 * 1024;
+
+function readFile(file) {
+  return new Promise((ok, bad) => {
+    const fr = new FileReader();
+    fr.onload = () => ok(String(fr.result).split(",", 2)[1] || "");
+    fr.onerror = () => bad(new Error(`${file.name}을(를) 읽지 못했습니다`));
+    fr.readAsDataURL(file);
+  });
+}
+
+function field(label, input) {
+  return el("div", { class: "cmp-row" }, el("label", { text: label }), input);
+}
+
+function compose(o) {
+  // o: { mail, to, subject, body, sendable, why }  mail이 없으면 새 메일
+  const input = (name, value, extra) => { const i = el("input", { type: "text", "aria-label": name, ...extra }); i.value = value || ""; return i; };
+  const to = input("받는 사람", o.to, { placeholder: "name@example.com, 쉼표로 여러 명" });
+  const cc = input("참조", "", { placeholder: "선택" });
+  const subj = input("제목", o.subject, { placeholder: "제목" });
+  const text = el("textarea", { "aria-label": "본문", placeholder: "내용을 쓰세요" });
+  text.value = o.body || "";
+  const from = el("span", { class: "cmp-from", text: "확인하는 중…" });
+  const files = [];
+  const fileList = el("div", { class: "cmp-files" });
+  const picker = el("input", { type: "file", multiple: "", hidden: "" });
+  const status = el("div", { class: "cmp-status" });
   const sendBtn = el("button", { class: "rbtn", type: "button", text: "보내기" });
-  sendBtn.disabled = !r.can_send;
-  box.append(text, el("div", { class: "row" }, sendBtn, why ? el("span", { class: "info", text: why }) : null));
-  text.focus();
-  sendBtn.onclick = () => { sendBtn.disabled = true; text.readOnly = true; confirmStep(box, m, r, text, sendBtn); };
-}
-
-function confirmStep(box, m, r, text, sendBtn) {
-  const cancel = () => { step.remove(); text.readOnly = false; sendBtn.disabled = false; };
-  const ok = el("button", { class: "rbtn", type: "button", text: "확인" });
-  const step = el("div", { class: "step" },
-    el("div", { text: `${r.to}에게 이 내용으로 보낼까요?` }),
-    el("div", { class: "row" }, ok, el("button", { class: "rbtn ghost", type: "button", text: "취소", onclick: cancel })));
-  box.append(step);
-  ok.onclick = async () => {
-    ok.disabled = true;
-    let p;
-    try { p = await api("POST", "/api/send/prepare", { id: m.id, body: text.value }); }
-    catch (e) { step.replaceChildren(el("div", { text: e.message })); text.readOnly = false; sendBtn.disabled = false; return; }
-    step.remove();
-    finalStep(box, p, text, sendBtn);
+  const attachBtn = el("button", { class: "rbtn ghost", type: "button", text: "📎 첨부" });
+  const closeBtn = el("button", { class: "cmp-x", type: "button", "aria-label": "닫기", text: "✕" });
+  const why = el("span", { class: "info" });
+  const box = el("fieldset", {}, field("보내는 사람", from), field("받는 사람", to), field("참조", cc),
+    field("제목", subj), text, fileList);
+  const dlg = el("div", { class: "cmp", role: "dialog", "aria-modal": "true", "aria-label": o.mail ? "답장 쓰기" : "새 메일" },
+    el("div", { class: "cmp-head" }, el("span", { text: o.mail ? `답장 · ${o.mail.subject}` : "새 메일" }), closeBtn),
+    box, status, el("div", { class: "cmp-foot" }, sendBtn, attachBtn, picker, why));
+  const back = el("div", { class: "cmp-back" }, dlg);
+  let busy = false, canSend = o.sendable !== false;
+  const total = () => files.reduce((n, f) => n + f.size, 0);
+  const lock = (on) => { box.disabled = on; sendBtn.disabled = on || !canSend; attachBtn.disabled = on; };
+  const close = () => {
+    if (busy) return;
+    const dirty = text.value.trim() && !o.sent;
+    if (dirty && text.value !== (o.body || "") && !confirm("쓰던 내용을 버리고 닫을까요?")) return;
+    back.remove(); document.removeEventListener("keydown", onKey);
   };
-}
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  const setWhy = (msg) => { why.textContent = msg || ""; sendBtn.disabled = !canSend; };
 
-function finalStep(box, p, text, sendBtn) {
-  const go = el("button", { class: "rbtn danger", type: "button", text: "다시확인 · 지금 보내기" });
-  const cancel = el("button", { class: "rbtn ghost", type: "button", text: "취소",
-    onclick: () => { fin.remove(); text.readOnly = false; sendBtn.disabled = false; } });
-  const fin = el("div", { class: "final" },
-    el("strong", { text: "마지막 확인 — 보내면 되돌릴 수 없습니다" }),
-    el("div", { class: "info", text: `받는 사람 ${p.to}` }),
-    p.warning ? el("div", { class: "warn", text: `⚠️ ${p.warning}` }) : null,
-    el("div", { class: "info", text: `제목 ${p.subject}` }),
-    el("pre", { text: p.body }),
-    el("div", { class: "row" }, cancel, go));
-  box.append(fin);
-  fin.scrollIntoView({ block: "nearest" });
-  go.onclick = async () => {
-    go.disabled = true; cancel.disabled = true;
-    try {
-      const c = await api("POST", "/api/send/commit", { nonce: p.nonce, body: p.body });
-      fin.replaceChildren(el("strong", { text: `보냈습니다 → ${c.to}` }));
-      text.remove();
-    } catch (e) {
-      fin.replaceChildren(el("div", { text: e.message }));
-      text.readOnly = false; sendBtn.disabled = false;
-    }
+  function drawFiles() {
+    fileList.replaceChildren(...files.map((f, i) => el("span", { class: "cmp-file" },
+      `${f.name} · ${Math.max(1, Math.round(f.size / 1024))}KB `,
+      el("button", { type: "button", "aria-label": `${f.name} 빼기`, text: "✕",
+        onclick: () => { files.splice(i, 1); drawFiles(); } }))));
+  }
+  picker.onchange = () => {
+    for (const f of picker.files) files.push(f);
+    picker.value = "";
+    if (total() > ATTACH_LIMIT) { status.textContent = "첨부는 합계 10MB까지입니다."; files.splice(-1); }
+    else status.textContent = "";
+    drawFiles();
   };
+  attachBtn.onclick = () => picker.click();
+  closeBtn.onclick = close;
+  document.addEventListener("keydown", onKey);
+
+  sendBtn.onclick = () => {
+    lock(true);
+    const ok = el("button", { class: "rbtn", type: "button", text: "확인" });
+    const no = el("button", { class: "rbtn ghost", type: "button", text: "취소",
+      onclick: () => { status.replaceChildren(); lock(false); } });
+    status.replaceChildren(el("div", { class: "step" },
+      el("div", { text: `${to.value.trim() || "(받는 사람 없음)"}에게 이 내용으로 보낼까요?` }),
+      el("div", { class: "row" }, ok, no)));
+    ok.onclick = async () => {
+      ok.disabled = true; no.disabled = true;
+      let p;
+      try {
+        const attachments = [];
+        for (const f of files) attachments.push({ name: f.name, data: await readFile(f) });
+        p = await api("POST", "/api/send/prepare", { ...(o.mail ? { id: o.mail.id } : {}),
+          to: to.value, cc: cc.value, subject: subj.value, body: text.value, attachments });
+      } catch (e) { status.replaceChildren(el("div", { class: "warn", text: e.message })); lock(false); return; }
+      finalStep(p);
+    };
+  };
+
+  function finalStep(p) {
+    const go = el("button", { class: "rbtn danger", type: "button", text: "다시확인 · 지금 보내기" });
+    const no = el("button", { class: "rbtn ghost", type: "button", text: "취소",
+      onclick: () => { status.replaceChildren(); lock(false); } });
+    const line = (k, v) => v ? el("div", { class: "info", text: `${k} ${v}` }) : null;
+    status.replaceChildren(el("div", { class: "final" },
+      el("strong", { text: "마지막 확인 — 보내면 되돌릴 수 없습니다" }),
+      line("보내는 사람", p.from), line("받는 사람", p.to),
+      p.warning ? el("div", { class: "warn", text: `⚠️ ${p.warning}` }) : null,
+      line("참조", p.cc), line("제목", p.subject),
+      line("첨부", p.attachments.map((a) => a.name).join(", ")),
+      el("pre", { text: p.body }), el("div", { class: "row" }, no, go)));
+    status.scrollIntoView({ block: "nearest" });
+    go.onclick = async () => {
+      go.disabled = true; no.disabled = true; busy = true;
+      try {
+        const c = await api("POST", "/api/send/commit", { nonce: p.nonce, body: p.body });
+        o.sent = true; busy = false;
+        status.replaceChildren(el("strong", { text: `보냈습니다 → ${c.to}` }));
+        say("bot", `보냈습니다 → ${c.to} · ${p.subject}`);
+        setTimeout(() => { back.remove(); document.removeEventListener("keydown", onKey); }, 1200);
+      } catch (e) {
+        busy = false;
+        status.replaceChildren(el("div", { class: "warn", text: e.message }));
+        // 결과를 모르는 실패는 서버가 재발송을 막는다. 답장이면 다시 보내기를 열지 않는다.
+        if (!o.mail) lock(false);
+      }
+    };
+  }
+
+  document.body.append(back);
+  lock(false);
+  (o.mail ? to.value ? text : to : to).focus();
+  if (o.mail) { text.setSelectionRange(0, 0); setWhy(o.why); }
+  api("GET", "/api/send/account").then((a) => {
+    from.textContent = a.from || "Google 발송 연결 안 됨";
+    if (!o.mail) { canSend = a.can_send; setWhy(a.can_send ? "" : a.send_enabled ? (a.note || "설정에서 '발송 권한 연결'을 해 주세요.") : "설정에서 '답장 바로 보내기'를 켜야 보낼 수 있습니다."); }
+  }).catch(() => { from.textContent = "Google 발송 연결 안 됨"; });
 }
 
 async function downloadIcs(id) {
@@ -543,6 +638,8 @@ async function downloadIcs(id) {
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+
+$("newmail").onclick = () => compose({});
 
 $("form").addEventListener("submit", (e) => {
   e.preventDefault(); const v = $("input").value; $("input").value = ""; send(v);

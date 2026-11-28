@@ -59,6 +59,9 @@ class FakeGmail:
         self.sent.append(body)
         return _Exec({"id": "sent1"})
 
+    def getProfile(self, userId):  # noqa: N802, N803
+        return _Exec({"emailAddress": "me@example.com"})
+
 
 def _parse(raw: str):
     return email.message_from_bytes(base64.urlsafe_b64decode(raw), policy=email.policy.default)
@@ -308,3 +311,73 @@ def test_google_connect_without_client_file_explains(env, tmp_path, monkeypatch)
     monkeypatch.setenv("GMAIL_SEND_TOKEN", str(tmp_path / "token_send.json"))
     status, r = _call(srv, "/api/google/connect", {"kind": "send"})
     assert status == 400 and "credentials.json" in r["error"]
+
+
+# ---- 작성 창: 받는 사람·참조·첨부, 새 메일 ------------------------------------------
+
+def _b64(data: bytes) -> str:
+    return base64.b64encode(data).decode("ascii")
+
+
+def test_parse_recipients_checks_each_address():
+    assert reply.parse_recipients("a@x.com; B <b@y.org>, a@x.com") == "a@x.com, b@y.org"
+    assert reply.parse_recipients("", "참조", required=False) == ""
+    for bad in ("", "nobody", "a@x.com\r\nBcc: e@v.com, x", "no-reply@x.com"):
+        with pytest.raises(ValueError):
+            reply.parse_recipients(bad)
+
+
+def test_attachments_are_checked():
+    att = reply.clean_attachments([{"name": "../../견적서.pdf", "data": _b64(b"%PDF")}])
+    assert att[0]["name"] == ".._.._견적서.pdf" and att[0]["subtype"] == "pdf"
+    with pytest.raises(ValueError):
+        reply.clean_attachments([{"name": "a.txt", "data": "!!!"}])
+    big = _b64(b"0" * (reply.ATTACH_LIMIT + 1))
+    with pytest.raises(ValueError):
+        reply.clean_attachments([{"name": "a.bin", "data": big}])
+
+
+def test_new_mail_with_cc_and_attachment(env):
+    srv, gmail, _ = env
+    _enable(srv)
+    status, p = _call(srv, "/api/send/prepare", {
+        "to": "kim@example.com", "cc": "lee@example.com", "subject": "자료 보냅니다",
+        "body": "첨부 확인 부탁드립니다.",
+        "attachments": [{"name": "표.csv", "data": _b64(b"a,b")}]})
+    assert status == 200 and p["from"] == "me@example.com" and p["cc"] == "lee@example.com"
+    assert p["attachments"] == [{"name": "표.csv", "size": 3}]
+    status, c = _call(srv, "/api/send/commit", {"nonce": p["nonce"]})
+    assert status == 200 and c["id"] is None and len(gmail.sent) == 1
+    msg = _parse(gmail.sent[0]["raw"])
+    assert msg["To"] == "kim@example.com" and msg["Cc"] == "lee@example.com"
+    assert msg["In-Reply-To"] is None and "threadId" not in gmail.sent[0]
+    files = [part.get_filename() for part in msg.iter_attachments()]
+    assert files == ["표.csv"]
+    assert _call(srv, "/api/send/commit", {"nonce": p["nonce"]})[0] == 400  # 한 번만
+
+
+def test_new_mail_needs_recipient(env):
+    srv, gmail, _ = env
+    _enable(srv)
+    status, r = _call(srv, "/api/send/prepare", {"to": "", "subject": "x", "body": "본문"})
+    assert status == 400 and "받는 사람" in r["error"] and gmail.sent == []
+
+
+def test_reply_recipient_edit_is_warned_and_threaded(env):
+    srv, gmail, _ = env
+    _enable(srv)
+    _, p = _call(srv, "/api/send/prepare", {"id": GID, "to": "other@example.com",
+                                            "subject": "Re: 다른 제목", "body": "본문"})
+    assert p["to"] == "other@example.com" and "다르게" in p["warning"]
+    _call(srv, "/api/send/commit", {"nonce": p["nonce"]})
+    msg = _parse(gmail.sent[0]["raw"])
+    assert msg["Subject"] == "Re: 다른 제목" and gmail.sent[0]["threadId"] == "t1"
+
+
+def test_account_endpoint_shows_sender(env):
+    srv, _, _ = env
+    conn = http.client.HTTPConnection("127.0.0.1", srv.server_port, timeout=5)
+    conn.request("GET", "/api/send/account", headers={
+        "Host": f"127.0.0.1:{srv.server_port}", "X-Mailbrief-Token": srv.token})
+    r = json.loads(conn.getresponse().read().decode("utf-8"))
+    assert r["from"] == "me@example.com" and r["can_send"] is False  # 기본은 발송 꺼짐

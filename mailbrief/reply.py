@@ -9,12 +9,14 @@
 """
 
 import base64
+import binascii
 import json
+import mimetypes
 import os
 import re
 from datetime import UTC, datetime
 from email.message import EmailMessage
-from email.utils import parseaddr
+from email.utils import getaddresses, parseaddr
 from pathlib import Path
 
 from google.auth.exceptions import GoogleAuthError
@@ -27,6 +29,9 @@ from mailbrief.sources import gmail
 SEND_SCOPES = ["https://www.googleapis.com/auth/gmail.readonly",
                "https://www.googleapis.com/auth/gmail.send"]
 BODY_LIMIT = 10_000
+MAX_RECIPIENTS = 20
+ATTACH_MAX = 10  # 첨부 개수
+ATTACH_LIMIT = 10 * 1024 * 1024  # 첨부 합계(바이트). Gmail 상한 25MB보다 작게 잡는다
 EXAMPLES = 3
 EXAMPLE_CHARS = 600
 _EMAIL = re.compile(r"^[^@\s<>]{1,64}@[^@\s<>]{1,190}\.[A-Za-z]{2,}$")
@@ -193,8 +198,61 @@ def with_signature(body: str, signature: str) -> str:
 
 # ---- 발송 ----
 
-def build_message(headers: dict, body: str) -> EmailMessage:
-    """답장 MIME. 헤더 값은 모두 한 줄로 만든다."""
+def parse_recipients(text: str, field: str = "받는 사람", required: bool = True) -> str:
+    """사용자가 쓴 주소 목록(쉼표·세미콜론 구분)을 검사해 'a@b, c@d'로 돌려준다."""
+    if not isinstance(text, str):
+        raise ValueError(f"{field} 형식이 아니다")
+    text = _one_line(text).replace(";", ",")
+    addrs = [addr.strip() for _, addr in getaddresses([text]) if addr.strip()]
+    if not addrs:
+        if required:
+            raise ValueError(f"{field}을(를) 입력한다")
+        return ""
+    if len(addrs) > MAX_RECIPIENTS:
+        raise ValueError(f"{field}은(는) {MAX_RECIPIENTS}명 이하")
+    for addr in addrs:
+        if not _EMAIL.match(addr):
+            raise ValueError(f"{field} 주소가 올바르지 않다: {addr[:80]}")
+        if _NOREPLY.search(addr.split("@")[0]):
+            raise ValueError(f"회신을 받지 않는 주소다: {addr[:80]}")
+    return ", ".join(dict.fromkeys(addrs))
+
+
+def clean_attachments(items) -> list[dict]:
+    """화면이 보낸 첨부([{name, data(base64)}])를 검사한다.
+
+    돌려주는 값: [{name, maintype, subtype, data(bytes)}]
+    """
+    if not items:
+        return []
+    if not isinstance(items, list) or len(items) > ATTACH_MAX:
+        raise ValueError(f"첨부는 {ATTACH_MAX}개 이하")
+    out, total = [], 0
+    for item in items:
+        if not isinstance(item, dict) or not isinstance(item.get("data"), str):
+            raise ValueError("첨부 형식이 아니다")
+        # 경로와 줄바꿈을 지운 파일 이름만 쓴다
+        name = _one_line(str(item.get("name") or "첨부")).replace("/", "_").replace("\\", "_")[:150]
+        try:
+            data = base64.b64decode(item["data"], validate=True)
+        except (binascii.Error, ValueError):
+            raise ValueError(f"첨부를 읽지 못했다: {name}") from None
+        total += len(data)
+        if total > ATTACH_LIMIT:
+            raise ValueError(f"첨부 합계는 {ATTACH_LIMIT // (1024 * 1024)}MB 이하")
+        kind = mimetypes.guess_type(name)[0] or "application/octet-stream"
+        maintype, subtype = kind.split("/", 1)
+        out.append({"name": name, "maintype": maintype, "subtype": subtype, "data": data})
+    return out
+
+
+def account_address(service) -> str:
+    """보내는 사람(연결한 Google 계정) 주소."""
+    return service.users().getProfile(userId="me").execute().get("emailAddress", "")
+
+
+def build_message(headers: dict, body: str, attachments: list[dict] = ()) -> EmailMessage:
+    """답장·새 메일 MIME. 헤더 값은 모두 한 줄로 만든다."""
     body = (body or "").replace("\r\n", "\n").strip()
     if not body:
         raise ValueError("답장 본문이 비었다")
@@ -202,17 +260,23 @@ def build_message(headers: dict, body: str) -> EmailMessage:
         raise ValueError(f"답장 본문은 {BODY_LIMIT}자 이하")
     msg = EmailMessage()
     msg["To"] = _one_line(headers["to"])
+    if headers.get("cc"):
+        msg["Cc"] = _one_line(headers["cc"])
     msg["Subject"] = _one_line(headers["subject"])
     if headers.get("in_reply_to"):
         msg["In-Reply-To"] = headers["in_reply_to"]
         msg["References"] = headers["references"]
     msg.set_content(body, charset="utf-8")
+    for att in attachments:
+        msg.add_attachment(att["data"], maintype=att["maintype"], subtype=att["subtype"],
+                           filename=att["name"])
     return msg
 
 
-def send(service, headers: dict, body: str) -> str:
+def send(service, headers: dict, body: str, attachments: list[dict] = ()) -> str:
     """메일을 보내고 보낸 메시지 id를 돌려준다. 재시도하지 않는다."""
-    raw = base64.urlsafe_b64encode(build_message(headers, body).as_bytes()).decode("ascii")
+    msg = build_message(headers, body, attachments)
+    raw = base64.urlsafe_b64encode(msg.as_bytes()).decode("ascii")
     payload = {"raw": raw}
     if headers.get("thread_id"):
         payload["threadId"] = headers["thread_id"]

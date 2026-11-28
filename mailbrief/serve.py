@@ -24,7 +24,7 @@ from mailbrief.state import default_path as default_state_path
 
 HOST = "127.0.0.1"
 _MAX_BODY = 4096
-_SEND_MAX_BODY = 40_000  # 답장 본문(최대 1만 자, 한글 3바이트)
+_SEND_MAX_BODY = 15 * 1024 * 1024  # 본문 + 첨부 10MB(base64로 약 13.4MB)
 _NONCE_TTL = 300  # 발송 확인 화면이 유효한 시간(초)
 _LOGIN_TIMEOUT = 180  # 설정 화면 Google 로그인 대기(초)
 _LOGIN_LOCK = threading.Lock()  # 로그인 창은 한 번에 하나만
@@ -219,7 +219,8 @@ class _Handler(BaseHTTPRequestHandler):
                 body = self._read_json() if method == "POST" else {}
                 return _SETTINGS_ROUTES[(method, path)](self, body)
             agent, data = self._agent()
-            limit = _SEND_MAX_BODY if path.startswith("/api/send/") else _MAX_BODY
+            limit = (_SEND_MAX_BODY if path == "/api/send/prepare"
+                     else 40_000 if path.startswith("/api/send/") else _MAX_BODY)
             body = self._read_json(limit) if method == "POST" else {}
             handler = _ROUTES.get((method, path))
             if handler is None:
@@ -420,9 +421,10 @@ def _gmail_call(fn, *args):
         raise ValueError(f"Gmail 연결 오류({type(exc).__name__})") from None
 
 
-def _digest(mail_id: str, headers: dict, text: str) -> str:
-    raw = "\x1f".join((mail_id, headers["to"], headers["subject"], text))
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+def _digest(mail_id: str, headers: dict, text: str, attachments: list[dict] = ()) -> str:
+    parts = [mail_id or "", headers["to"], headers.get("cc") or "", headers["subject"], text]
+    parts += [a["name"] + ":" + hashlib.sha256(a["data"]).hexdigest() for a in attachments]
+    return hashlib.sha256("\x1f".join(parts).encode("utf-8")).hexdigest()
 
 
 def _llm_draft(self: _Handler, agent: Agent, item: dict, examples: list[str]) -> tuple[str, str]:
@@ -469,38 +471,76 @@ def _api_reply_draft(self: _Handler, agent: Agent, data: dict, body: dict) -> No
                      "can_send": bool(headers) and enabled and not sent, "note": note})
 
 
+def _compose(self: _Handler, agent: Agent, data: dict, body: dict) -> tuple[str | None, dict]:
+    """발송할 헤더를 만든다. id가 있으면 그 메일에 대한 답장, 없으면 새 메일.
+
+    답장의 스레드·인용 헤더는 원본 Gmail에서 가져오고, 받는 사람·참조·제목은 사용자가
+    작성 창에서 고친 값을 검사해 쓴다(보내지 않은 값은 원본 그대로).
+    """
+    mail_id = body.get("id")
+    if mail_id is None:
+        headers = {"to": "", "subject": "", "thread_id": None, "reply_to_differs": False}
+    else:
+        agent._item(mail_id)
+        if not reply.is_gmail_item(mail_id, data["context"].get("source_label")):
+            raise ValueError("Gmail에서 읽은 메일에만 답장을 보낼 수 있다")
+        if mail_id in reply.load_sent(reply.sent_path(self.server.state_path)):
+            raise ValueError("이미 답장을 보냈거나 보낸 결과를 확인하지 못한 메일이다")
+        headers = _gmail_call(reply.original_headers, self.server.send_service_factory(), mail_id)
+    original_to = headers["to"]
+    if body.get("to") is not None or mail_id is None:
+        headers["to"] = reply.parse_recipients(body.get("to") or "")
+    headers["cc"] = reply.parse_recipients(body.get("cc") or "", "참조", required=False)
+    if body.get("subject") is not None or mail_id is None:
+        subject = reply._one_line(str(body.get("subject") or ""))[:200]
+        headers["subject"] = subject or "(제목 없음)"
+    headers["to_changed"] = bool(mail_id) and headers["to"] != original_to
+    return mail_id, headers
+
+
 def _api_send_prepare(self: _Handler, agent: Agent, data: dict, body: dict) -> None:
     """다시확인 화면에 보여 줄 실제 발송 내용과 1회용 nonce를 만든다."""
-    mail_id, text = body.get("id"), body.get("body")
     if not self.server.settings.data["send_enabled"]:
         raise ValueError("설정에서 '답장 바로 보내기'를 켜야 보낼 수 있다")
-    agent._item(mail_id)
-    if not reply.is_gmail_item(mail_id, data["context"].get("source_label")):
-        raise ValueError("Gmail에서 읽은 메일에만 답장을 보낼 수 있다")
-    if mail_id in reply.load_sent(reply.sent_path(self.server.state_path)):
-        raise ValueError("이미 답장을 보냈거나 보낸 결과를 확인하지 못한 메일이다")
-    if not isinstance(text, str):
-        raise ValueError("답장 본문이 없다")
-    headers = _gmail_call(reply.original_headers, self.server.send_service_factory(), mail_id)
-    text = reply.build_message(headers, text).get_content().strip()
+    if not isinstance(body.get("body"), str):
+        raise ValueError("본문이 없다")
+    mail_id, headers = _compose(self, agent, data, body)
+    attachments = reply.clean_attachments(body.get("attachments"))
+    text = reply.build_message(headers, body["body"]).get_content().strip()
+    try:
+        sender = _gmail_call(reply.account_address, self.server.send_service_factory())
+    except (LookupError, ValueError):
+        sender = ""
     nonce = secrets.token_urlsafe(18)
     now = time.monotonic()
     with self.server.send_lock:
         nonces = self.server.send_nonces
         for key in [k for k, v in nonces.items() if v["expires"] < now]:
             del nonces[key]
-        nonces[nonce] = {"id": mail_id, "headers": headers, "expires": now + _NONCE_TTL,
-                         "digest": _digest(mail_id, headers, text)}
-    warning = (f"보낸 사람({headers['from']})과 답장 받을 주소가 다릅니다. 맞는지 확인하세요."
-               if headers["reply_to_differs"] else "")
-    self._json(200, {"nonce": nonce, "to": headers["to"], "subject": headers["subject"],
-                     "body": text, "expires_in": _NONCE_TTL, "warning": warning})
+        nonces[nonce] = {"id": mail_id, "headers": headers, "text": text,
+                         "attachments": attachments, "expires": now + _NONCE_TTL,
+                         "digest": _digest(mail_id, headers, text, attachments)}
+    warnings = []
+    if headers["reply_to_differs"] and not headers["to_changed"]:
+        warnings.append(f"보낸 사람({headers['from']})과 답장 받을 주소가 다릅니다. "
+                        "맞는지 확인하세요.")
+    if headers["to_changed"]:
+        warnings.append("받는 사람을 원래 메일과 다르게 고쳤습니다. 맞는지 확인하세요.")
+    self._json(200, {"nonce": nonce, "from": sender, "to": headers["to"], "cc": headers["cc"],
+                     "subject": headers["subject"], "body": text,
+                     "attachments": [{"name": a["name"], "size": len(a["data"])}
+                                     for a in attachments],
+                     "expires_in": _NONCE_TTL, "warning": " ".join(warnings)})
 
 
 def _api_send_commit(self: _Handler, agent: Agent, data: dict, body: dict) -> None:
-    """다시확인 뒤 실제 발송. nonce는 한 번만 쓰이고, 본문이 바뀌었으면 보내지 않는다."""
+    """다시확인 뒤 실제 발송. nonce는 한 번만 쓰인다.
+
+    보낼 내용은 prepare 때 서버에 맡겨 둔 것을 쓴다. 화면이 본문을 함께 보내면
+    맡겨 둔 것과 한 글자라도 다를 때 보내지 않는다.
+    """
     nonce, text = body.get("nonce"), body.get("body")
-    if not isinstance(nonce, str) or not isinstance(text, str):
+    if not isinstance(nonce, str) or (text is not None and not isinstance(text, str)):
         raise ValueError("잘못된 발송 요청")
     if not self.server.settings.data["send_enabled"]:
         raise ValueError("설정에서 '답장 바로 보내기'가 꺼져 있다")
@@ -508,22 +548,38 @@ def _api_send_commit(self: _Handler, agent: Agent, data: dict, body: dict) -> No
         entry = self.server.send_nonces.pop(nonce, None)
         if entry is None or entry["expires"] < time.monotonic():
             raise ValueError("확인 시간이 지났거나 이미 처리한 요청이다. 다시 보내기를 누른다.")
-        mail_id, headers = entry["id"], entry["headers"]
-        text = text.replace("\r\n", "\n").strip()
-        if not hmac.compare_digest(entry["digest"], _digest(mail_id, headers, text)):
-            raise ValueError("확인한 내용과 본문이 다르다. 다시 보내기를 누른다.")
+        mail_id, headers, attachments = entry["id"], entry["headers"], entry["attachments"]
+        if text is not None:
+            text = text.replace("\r\n", "\n").strip()
+            again = _digest(mail_id, headers, text, attachments)
+            if not hmac.compare_digest(entry["digest"], again):
+                raise ValueError("확인한 내용과 본문이 다르다. 다시 보내기를 누른다.")
         path = reply.sent_path(self.server.state_path)
-        if mail_id in reply.load_sent(path):
-            raise ValueError("이미 답장을 보냈거나 보낸 결과를 확인하지 못한 메일이다")
-        # 보내기 전에 먼저 적어 둔다. 응답이 끊겨 결과를 모르면 이 기록이 남아 재발송을 막는다.
-        reply.record_sent(path, mail_id, "sending")
+        if mail_id is not None:
+            if mail_id in reply.load_sent(path):
+                raise ValueError("이미 답장을 보냈거나 보낸 결과를 확인하지 못한 메일이다")
+            # 보내기 전에 먼저 적어 둔다. 응답이 끊겨 결과를 모르면 이 기록이 남아 재발송을 막는다.
+            reply.record_sent(path, mail_id, "sending")
         try:
-            sent_id = _gmail_call(reply.send, self.server.send_service_factory(), headers, text)
+            sent_id = _gmail_call(reply.send, self.server.send_service_factory(), headers,
+                                  entry["text"], attachments)
         except ValueError as exc:
             raise ValueError(f"{exc}. 실제로 나갔는지 알 수 없어 다시 보내지 않는다. "
                              "Gmail 보낸편지함을 확인한다.") from None
-        reply.record_sent(path, mail_id)
+        if mail_id is not None:
+            reply.record_sent(path, mail_id)
     self._json(200, {"sent": True, "id": mail_id, "to": headers["to"], "message_id": sent_id})
+
+
+def _api_send_account(self: _Handler, agent: Agent, data: dict, body: dict) -> None:
+    """작성 창 머리에 보여 줄 보내는 사람과 발송 가능 여부."""
+    enabled = self.server.settings.data["send_enabled"]
+    try:
+        sender, note = _gmail_call(reply.account_address, self.server.send_service_factory()), ""
+    except (LookupError, ValueError) as exc:
+        sender, note = "", str(exc)[:200]
+    self._json(200, {"from": sender, "send_enabled": enabled, "can_send": bool(sender) and enabled,
+                     "note": note})
 
 
 _SETTINGS_ROUTES = {
@@ -546,4 +602,5 @@ _ROUTES = {
     ("POST", "/api/reply/draft"): _api_reply_draft,
     ("POST", "/api/send/prepare"): _api_send_prepare,
     ("POST", "/api/send/commit"): _api_send_commit,
+    ("GET", "/api/send/account"): _api_send_account,
 }
