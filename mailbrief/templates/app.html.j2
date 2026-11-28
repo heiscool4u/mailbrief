@@ -133,6 +133,12 @@ main { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr
 .cmp-files { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 8px; }
 .cmp-file { font-size: 12px; border: 1px solid var(--line); border-radius: 999px; padding: 2px 4px 2px 10px; }
 .cmp-file button { border: 0; background: none; color: var(--muted); cursor: pointer; }
+.cmp-ai { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 10px 16px;
+  border-top: 1px solid var(--line); }
+.cmp-ai input { flex: 1 1 220px; min-width: 0; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px;
+  background: transparent; color: var(--ink); font: inherit; font-size: 13px; }
+.cmp-ai .info { flex-basis: 100%; }
+.cmp-ai .info:empty { display: none; }
 .cmp-status { padding: 0 16px; display: grid; gap: 8px; }
 .cmp-status:not(:empty) { padding: 10px 16px 0; }
 .cmp .step { border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 8px; padding: 8px 10px; }
@@ -536,8 +542,16 @@ function compose(o) {
   const attachBtn = el("button", { class: "rbtn ghost", type: "button", text: "📎 첨부" });
   const closeBtn = el("button", { class: "cmp-x", type: "button", "aria-label": "닫기", text: "✕" });
   const why = el("span", { class: "info" });
+  // AI 도우미: 답장이면 AI 초안, 언제나 AI 수정(요청 문구가 비면 맞춤법만). 고친 뒤 되돌리기 가능.
+  const ask = el("input", { type: "text", "aria-label": "AI에게 요청", maxlength: "200",
+    placeholder: "AI에게 요청 (예: 더 공손하게, 짧게, 영어로) · 비우면 맞춤법만 다듬기" });
+  const reviseBtn = el("button", { class: "rbtn ghost", type: "button", text: "✨ AI 수정" });
+  const draftBtn = o.mail ? el("button", { class: "rbtn ghost", type: "button", text: "✍️ AI 초안" }) : null;
+  const undoBtn = el("button", { class: "rbtn ghost", type: "button", text: "↩︎ 되돌리기", hidden: "" });
+  const aiNote = el("div", { class: "info" });
   const box = el("fieldset", {}, field("보내는 사람", from), field("받는 사람", to), field("참조", cc),
-    field("제목", subj), text, fileList);
+    field("제목", subj), text, fileList,
+    el("div", { class: "cmp-ai" }, draftBtn, ask, reviseBtn, undoBtn, aiNote));
   const dlg = el("div", { class: "cmp", role: "dialog", "aria-modal": "true", "aria-label": o.mail ? "답장 쓰기" : "새 메일" },
     el("div", { class: "cmp-head" }, el("span", { text: o.mail ? `답장 · ${o.mail.subject}` : "새 메일" }), closeBtn),
     box, status, el("div", { class: "cmp-foot" }, sendBtn, attachBtn, picker, why));
@@ -568,6 +582,27 @@ function compose(o) {
     drawFiles();
   };
   attachBtn.onclick = () => picker.click();
+
+  let before = null;
+  async function aiRun(btn, fn) {
+    const label = btn.textContent;
+    btn.disabled = true; btn.textContent = "AI가 쓰는 중…"; sendBtn.disabled = true; aiNote.textContent = "";
+    try {
+      const v = await fn();
+      before = text.value; text.value = v; undoBtn.hidden = false;
+      aiNote.textContent = "AI가 고친 내용입니다. 사실·숫자가 맞는지 읽어 보고 보내세요.";
+    } catch (e) { aiNote.textContent = e.message; }
+    finally { btn.disabled = false; btn.textContent = label; sendBtn.disabled = !canSend; }
+  }
+  reviseBtn.onclick = () => aiRun(reviseBtn, async () => (await api("POST", "/api/compose/revise",
+    { ...(o.mail ? { id: o.mail.id } : {}), body: text.value, request: ask.value })).body);
+  if (draftBtn) draftBtn.onclick = () => aiRun(draftBtn, async () =>
+    (await api("POST", "/api/reply/draft", { id: o.mail.id })).draft);
+  undoBtn.onclick = () => {
+    if (before === null) return;
+    text.value = before; before = null; undoBtn.hidden = true; aiNote.textContent = "";
+  };
+  ask.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); reviseBtn.click(); } });
   closeBtn.onclick = close;
   document.addEventListener("keydown", onKey);
 

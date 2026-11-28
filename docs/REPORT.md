@@ -30,7 +30,7 @@ LLM 코딩 에이전트(Claude Code)에게 설계와 구현을 맡겨, 메일 �
 | 저장소 | [GitHub URL — 공개 전환 후 기입] |
 | 개발 기간 | 2026-11-16 ~ 2026-11-26 (커밋 42개) |
 | 코드 규모 | 파이썬·템플릿 약 6,900줄 (`mailbrief/`, `tests/`, `tools/`) |
-| 테스트 | pytest 256개 통과, ruff 린트 통과, GitHub Actions CI |
+| 테스트 | pytest 257개 통과, ruff 린트 통과, GitHub Actions CI |
 | 정확도(합성 36통) | 규칙 v1 72.2% (macro-F1 0.706), 로컬 LLM 91.7% (0.914), 규칙 v2 91.7% (0.904, 표본 내 보정) |
 | 실행 방식 | `python -m mailbrief run` (리포트), `python -m mailbrief serve` (에이전트·설정 화면) |
 
@@ -381,7 +381,7 @@ python -m pytest -q                        # 테스트
 mailbrief/          패키지 (sources, backends, report, evaluate, agent, serve, settings, CLI)
 mailbrief/templates 리포트·에이전트 화면·설정 화면 템플릿
 samples/            합성 메일 mails.json(40통)과 정답 labels.json
-tests/              pytest 256개 (네트워크·실제 계정 없이 가짜 객체로)
+tests/              pytest 257개 (네트워크·실제 계정 없이 가짜 객체로)
 tools/              시드 고정 샘플 생성기, 발표자료 빌드 스크립트
 docs/               DEVLOG.md(개발 기록), eval_results.md(평가), AGENT_PLAN.md, img/(화면)
 examples/           launchd·cron 아침 실행 예시

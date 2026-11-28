@@ -221,7 +221,8 @@ class _Handler(BaseHTTPRequestHandler):
                 return _SETTINGS_ROUTES[(method, path)](self, body)
             agent, data = self._agent()
             limit = (_SEND_MAX_BODY if path == "/api/send/prepare"
-                     else 40_000 if path.startswith("/api/send/") else _MAX_BODY)
+                     else 40_000 if path.startswith(("/api/send/", "/api/compose/"))
+                     else _MAX_BODY)
             body = self._read_json(limit) if method == "POST" else {}
             handler = _ROUTES.get((method, path))
             if handler is None:
@@ -577,6 +578,27 @@ def _api_send_commit(self: _Handler, agent: Agent, data: dict, body: dict) -> No
     self._json(200, {"sent": True, "id": mail_id, "to": headers["to"], "message_id": sent_id})
 
 
+def _api_compose_revise(self: _Handler, agent: Agent, data: dict, body: dict) -> None:
+    """작성 창의 'AI 수정': 쓰고 있는 본문을 요청대로 고쳐 돌려준다(보내지는 않는다)."""
+    llm = self.server.llm
+    if llm is None:
+        raise ValueError("AI가 연결되어 있지 않다. 설정에서 AI 연결을 확인한다.")
+    draft, request = body.get("body"), body.get("request") or ""
+    if not isinstance(draft, str) or not draft.strip():
+        raise ValueError("고칠 본문이 없다. 먼저 내용을 쓴다.")
+    if len(draft) > reply.BODY_LIMIT or not isinstance(request, str):
+        raise ValueError("본문이 너무 길거나 요청 형식이 아니다")
+    item = agent._item(body["id"]) if body.get("id") is not None else None
+    messages = reply.revise_messages(draft, request.strip()[:reply.REVISE_LIMIT], item)
+    try:
+        text = llm.chat(messages, max_tokens=900).strip()
+    except Exception:  # noqa: BLE001 - AI 오류의 자세한 내용은 화면에 넘기지 않는다
+        raise ValueError("AI 응답을 받지 못했다. 잠시 뒤 다시 시도한다.") from None
+    if not text:
+        raise ValueError("AI가 빈 답을 돌려줬다. 다시 시도한다.")
+    self._json(200, {"body": text[:reply.BODY_LIMIT]})
+
+
 def _api_send_account(self: _Handler, agent: Agent, data: dict, body: dict) -> None:
     """작성 창 머리에 보여 줄 보내는 사람과 발송 가능 여부."""
     enabled = self.server.settings.data["send_enabled"]
@@ -609,4 +631,5 @@ _ROUTES = {
     ("POST", "/api/send/prepare"): _api_send_prepare,
     ("POST", "/api/send/commit"): _api_send_commit,
     ("GET", "/api/send/account"): _api_send_account,
+    ("POST", "/api/compose/revise"): _api_compose_revise,
 }

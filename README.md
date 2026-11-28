@@ -164,6 +164,8 @@ python -m mailbrief serve --out out        # → http://127.0.0.1:8765/app
 
 작성 창에는 보내는 사람(연결한 Google 계정, 표시만), 받는 사람·참조(쉼표로 여러 명, 최대 20명), 제목, 본문, 📎 첨부(10개, 합계 10MB)가 있습니다. 답장은 원래 메일의 스레드로 이어지고, 받는 사람을 원래와 다르게 고치면 마지막 확인에서 경고가 뜹니다. 확인하는 동안 입력칸은 잠기고, 마지막 확인 화면에는 서버가 실제로 보낼 내용(첨부 이름 포함)이 그대로 나옵니다.
 
+작성 창 아래 AI 도우미 줄에서 **✍️ AI 초안**(답장일 때)으로 본문을 AI 초안으로 채우거나, 요청 문구(예: 더 공손하게, 짧게)를 쓰고 **✨ AI 수정**을 누르면 쓰던 본문을 고쳐 줍니다. 요청을 비우면 맞춤법과 어색한 문장만 다듬습니다. AI가 고친 뒤에는 **↩︎ 되돌리기**로 바로 원래대로 돌립니다. AI는 본문만 고치고 받는 사람·제목은 건드리지 않으며, 보내기는 여전히 사람이 확인해야 합니다.
+
 설정 화면(`/settings`)에서 **발송 권한 연결** 버튼을 누르면 브라우저에 Google 로그인 창이 뜹니다. 허용하면 `token_send.json`이 저장되고, '답장 바로 보내기 사용'을 켜고 저장하면 끝입니다. 읽기용 연결도 같은 화면의 **Google 계정 연결** 버튼으로 할 수 있습니다. 터미널을 쓰고 싶으면 `python -m mailbrief connect-send`도 같은 일을 합니다. 어느 쪽이든 Google Cloud에서 받은 OAuth 클라이언트 파일(`credentials.json`)은 먼저 있어야 합니다(위 '내 Gmail에 연결하기').
 
 **✏️ 답장 쓰기**를 누르면 AI 없이 빈 입력칸(서명만 들어감)에서 직접 쓰고, 같은 보내기 → 확인 → 다시확인을 거쳐 보냅니다.
@@ -193,7 +195,7 @@ python -m mailbrief run --source gmail --out out --progress
 ```
 mailbrief/          패키지 (sources, backends, report, evaluate, CLI)
 samples/            합성 메일 mails.json(40통)과 정답 labels.json
-tests/              pytest 256개 (네트워크·실제 계정 없이 가짜 객체로)
+tests/              pytest 257개 (네트워크·실제 계정 없이 가짜 객체로)
 tools/gen_mails.py  시드 고정 샘플 생성기
 docs/               DEVLOG.md(개발 기록), eval_results.md(평가), eval/(저장본)
 examples/           launchd·cron 아침 실행 예시
