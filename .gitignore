@@ -12,3 +12,7 @@ __pycache__/
 .ruff_cache/
 *.egg-info/
 .DS_Store
+
+# 내부 작업 기록(공개 저장소에 올리지 않음)
+PROGRESS.md
+CONTEXT.md
