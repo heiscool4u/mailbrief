@@ -1,4 +1,4 @@
-# mailbrief — 지능형 메일 분류·요약 CLI
+# mailbrief — 지능형 메일 분류·요약 에이전트 (CLI + 로컬 웹 화면)
 
 아침에 읽지 않은 메일을 모아 **중요도(HIGH/MEDIUM/LOW)로 나누고, 한 줄로 요약하고, 마감일을 뽑고, 회신 초안까지 붙인** 브리핑 리포트(Markdown·HTML)를 만들어 주는 파이썬 명령줄 도구입니다. LLM 코딩 에이전트에게 계획·구현·테스트를 맡겨 만들었고, 그 과정에서 실제로 쓴 프롬프트와 겪은 문제를 [`docs/DEVLOG.md`](docs/DEVLOG.md)에 그때그때 기록했습니다.
 
@@ -39,7 +39,7 @@ python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 
 python -m mailbrief run          # mock 40통(미확인 36통) + 규칙 백엔드 → out/report_YYYY-MM-DD.{md,html}
-python -m pytest -q              # 테스트 (197개)
+python -m pytest -q              # 테스트 (257개)
 python -m ruff check .           # 린트
 ```
 

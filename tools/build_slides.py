@@ -117,7 +117,7 @@ def slide_title(prs):
     rect(slide, 0, 0, Inches(0.22), SH, fill=ACCENT)
     text(slide, MX, Inches(2.2), Inches(11), Inches(1.2), "mailbrief", size=60, bold=True)
     text(slide, MX, Inches(3.55), Inches(11), Inches(0.8),
-         "지능형 메일 분류·요약 CLI", size=30, color=ACCENT, bold=True)
+         "지능형 메일 분류·요약 에이전트", size=30, color=ACCENT, bold=True)
     text(slide, MX, Inches(4.6), Inches(11), Inches(1.2),
          ["아침에 쌓인 미확인 메일을 중요도로 나누고, 한 줄로 요약하고,",
           "마감일과 회신 초안까지 붙여 주는 업무 자동화 도구"],
@@ -209,11 +209,49 @@ def slide_output(prs, n, total):
         "정렬: 중요도 → 마감 빠른 순 → 수신 시각",
         "색뿐 아니라 글자 라벨 병기, 본문 대비 4.5:1 이상",
         "같은 입력이면 같은 파일 (생성 시각을 넣지 않음)",
-        "회신 초안은 확인·접수 수준. 메일은 보내지 않음",
+        "회신 초안은 확인·접수 수준. 리포트는 메일을 보내지 않음",
     ]
     text(s, Inches(9.0), Inches(1.75), Inches(3.6), Inches(4.8),
          [(f, {"gap": 16}) for f in feats], size=17)
     add_notes(s, "실제 out/report_2026-11-16.md를 줄여서 옮긴 화면. 데이터는 전부 합성이다.")
+
+
+def picture_slide(prs, n, total, title, image, points, note):
+    """왼쪽에 화면 캡처, 오른쪽에 요점."""
+    s = new_slide(prs, title, n, total)
+    w = Inches(8.3)
+    pic = s.shapes.add_picture(str(ROOT / "docs" / "img" / image), MX, Inches(1.8), width=w)
+    if pic.height > Inches(4.7):  # 세로로 긴 캡처는 높이에 맞추고 가운데 둔다
+        pic.width = int(pic.width * Inches(4.7) / pic.height)
+        pic.height = Inches(4.7)
+        pic.left = MX + (w - pic.width) // 2
+    pic.line.color.rgb = LINE
+    text(s, MX + w + Inches(0.4), Inches(1.8), SW - 2 * MX - w - Inches(0.4), Inches(4.6),
+         [(t, {"gap": 14}) for t in points], size=15, line_spacing=1.2)
+    add_notes(s, note)
+
+
+def slide_agent(prs, n, total):
+    picture_slide(
+        prs, n, total, "메일 에이전트 화면: 목록을 보며 채팅으로 처리", "04_app_chat.png",
+        ["왼쪽 메일 목록, 오른쪽 에이전트 채팅",
+         "\"광고 다 보관해줘\" → list_mails → move_to_folder 두 단계",
+         "한 일의 단계·도구·결과를 펼쳐 보고 되돌리기",
+         "메일 본문 속 지시로는 아무것도 옮기지 않음",
+         "기본은 로컬 LLM. 배지로 외부 전송 여부를 늘 표시"],
+        "그림은 로컬 LLM(gemma, oMLX)이 실제로 처리한 화면. 데이터는 합성이다.")
+
+
+def slide_compose(prs, n, total):
+    picture_slide(
+        prs, n, total, "답장·새 메일: 팝업 작성 창과 AI 도우미", "07_compose.png",
+        ["받는 사람·참조·제목·첨부를 갖춘 작성 창",
+         "AI 초안 · AI 수정(요청 한 줄) · 되돌리기",
+         "보내기 → 확인 → 다시확인을 거쳐야 Gmail 발송",
+         "서버가 맡아 둔 내용만 1회용 nonce로 한 번 발송",
+         "발송은 기본 꺼짐, 권한도 읽기와 분리. 채팅으로는 못 보냄"],
+        "발송은 이 도구에서 유일하게 밖으로 나가는 동작이라 확인 단계를 겹쳐 두었다. "
+        "데이터는 합성이다.")
 
 
 def slide_prompts(prs, n, total):
@@ -358,7 +396,8 @@ def build(out: Path) -> None:
     prs = Presentation()
     prs.slide_width, prs.slide_height = SW, SH
     slide_title(prs)
-    builders = [slide_problem, slide_architecture, slide_output, slide_prompts,
+    builders = [slide_problem, slide_architecture, slide_output, slide_agent, slide_compose,
+                slide_prompts,
                 slide_eval, slide_issues, slide_limits]
     total = len(builders) + 1
     for i, fn in enumerate(builders, start=2):
